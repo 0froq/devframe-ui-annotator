@@ -74,7 +74,7 @@ describe('picking', () => {
       selector: '#target',
       tagName: 'button',
       description: 'button',
-    }))
+    }), button)
   })
 
   it('stops picking and reports a cancellation on Escape', () => {

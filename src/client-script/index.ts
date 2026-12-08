@@ -1,7 +1,174 @@
+import type { AnnotateProtocol } from '../shared/protocol.ts'
+import type { AnnotationTarget, PinSpec } from '../shared/types.ts'
+import { ANNOTATE_CHANNEL } from '../shared/protocol.ts'
+import { DEFAULT_MAX_HTML_CHARS } from '../shared/base-path.ts'
+import { resolveComponent } from './component.ts'
+import { createOverlay, type Overlay } from './overlay.ts'
+import { createPicker, type Picker, type PickerOptions } from './picker.ts'
+
 /**
- * Runs inside the user app's page as the dock `clientScript`.
- *
- * T7 replaces this placeholder with the in-page channel endpoint that drives
- * picking, pins and highlighting.
+ * The slice of the channel endpoint the page script uses. `any[]` on purpose:
+ * the real endpoint narrows each event to its own payload, and a structural
+ * test double only needs to record the name and the arguments.
  */
-export function boot(): void {}
+export interface ChannelEmitter {
+  emit: (name: 'picked' | 'pick-cancelled' | 'route-changed', ...args: any[]) => void
+}
+
+export interface PageScriptOptions {
+  /** Document the overlay and the listeners live in. */
+  doc?: Document
+  /** Channel endpoint. Left unset until the real channel is created. */
+  channel?: ChannelEmitter
+  /** Overlay to draw into, or one is created. */
+  overlay?: Overlay
+  /** Test seam: build the picker, so a test can capture its callbacks. */
+  pickerFactory?: (options: PickerOptions) => Picker
+  /** Characters of `outerHTML` kept per target. */
+  maxHtmlChars?: number
+}
+
+export interface PageScript {
+  startPick: () => void
+  stopPick: () => void
+  setPins: (pins: PinSpec[]) => void
+  highlight: (selector: string) => void
+  clearHighlight: () => void
+  attachChannel: (channel: ChannelEmitter) => void
+  overlay: Overlay
+  picker: Picker
+  dispose: () => void
+}
+
+/** Live region outside the overlay, since the overlay root is `aria-hidden`. */
+function announce(doc: Document, text: string): void {
+  const attr = 'data-ui-annotator-status'
+  let region = doc.querySelector<HTMLElement>(`[${attr}]`)
+  if (!region) {
+    region = doc.createElement('div')
+    region.setAttribute(attr, '')
+    region.setAttribute('role', 'status')
+    region.setAttribute('aria-live', 'polite')
+    region.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap'
+    doc.body.appendChild(region)
+  }
+  region.textContent = text
+}
+
+/**
+ * Page-side state machine: pick mode, pins and highlighting, plus the three
+ * events the panel listens to. Built without a channel so it can be exercised
+ * in a document-only test; `boot()` attaches the real one.
+ */
+export function createAnnotatePageScript(options: PageScriptOptions = {}): PageScript {
+  const doc = options.doc ?? document
+  const overlay = options.overlay ?? createOverlay({ doc })
+  let channel: ChannelEmitter | undefined = options.channel
+  let lastRoute = doc.location?.pathname ?? '/'
+
+  const makePicker = options.pickerFactory ?? createPicker
+  const picker = makePicker({
+    doc,
+    capture: { maxHtmlChars: options.maxHtmlChars ?? DEFAULT_MAX_HTML_CHARS },
+    onHover: el => overlay.showHover(el),
+    onPick: (target, el) => {
+      const withComponent: AnnotationTarget = { ...target }
+      const component = resolveComponent(el)
+      if (component)
+        withComponent.component = component
+      announce(doc, '')
+      channel?.emit('picked', withComponent)
+    },
+    onCancel: () => {
+      announce(doc, '')
+      channel?.emit('pick-cancelled')
+    },
+  })
+
+  function startPick(): void {
+    announce(doc, 'Picking an element, press Escape to cancel')
+    picker.start()
+  }
+
+  function stopPick(): void {
+    announce(doc, '')
+    picker.stop()
+  }
+
+  function setPins(pins: PinSpec[]): void {
+    overlay.setPins(pins)
+  }
+
+  function highlight(selector: string): void {
+    overlay.flash(selector)
+  }
+
+  function clearHighlight(): void {
+    overlay.clearFlash()
+  }
+
+  function attachChannel(next: ChannelEmitter): void {
+    channel = next
+  }
+
+  // Route changes reach the panel so it can fold pins from another page.
+  const originalPush = doc.defaultView?.history?.pushState
+  const originalReplace = doc.defaultView?.history?.replaceState
+
+  function notifyRoute(): void {
+    const next = doc.location?.pathname ?? '/'
+    if (next === lastRoute)
+      return
+    lastRoute = next
+    channel?.emit('route-changed', next)
+  }
+
+  function wrapHistory(kind: 'push' | 'replace', original: History['pushState'] | undefined): void {
+    const history = doc.defaultView?.history
+    if (!history || !original)
+      return
+    history[kind === 'push' ? 'pushState' : 'replaceState'] = function patched(this: History, ...args: unknown[]) {
+      const result = (original as (...a: unknown[]) => unknown).apply(this, args)
+      notifyRoute()
+      return result
+    } as History['pushState']
+  }
+
+  wrapHistory('push', originalPush)
+  wrapHistory('replace', originalReplace)
+  doc.defaultView?.addEventListener('popstate', notifyRoute)
+
+  function dispose(): void {
+    picker.stop()
+    overlay.destroy()
+    doc.defaultView?.removeEventListener('popstate', notifyRoute)
+    if (originalPush && doc.defaultView?.history)
+      doc.defaultView.history.pushState = originalPush
+    if (originalReplace && doc.defaultView?.history)
+      doc.defaultView.history.replaceState = originalReplace
+  }
+
+  return { startPick, stopPick, setPins, highlight, clearHighlight, attachChannel, overlay, picker, dispose }
+}
+
+/**
+ * Entry the dock imports: create the page script and hand it the real
+ * in-page channel endpoint.
+ */
+export async function boot(): Promise<PageScript> {
+  const { createPageScriptChannel } = await import('devframe/in-page-channel')
+  const script = createAnnotatePageScript()
+  const channel = createPageScriptChannel<AnnotateProtocol>({
+    name: ANNOTATE_CHANNEL,
+    functions: {
+      'start-pick': { type: 'action', handler: () => script.startPick() },
+      'stop-pick': { type: 'action', handler: () => script.stopPick() },
+      'set-pins': { type: 'action', jsonSerializable: true, handler: pins => script.setPins(pins) },
+      'highlight': { type: 'action', handler: selector => script.highlight(selector) },
+      'clear-highlight': { type: 'action', handler: () => script.clearHighlight() },
+    },
+    events: {},
+  })
+  script.attachChannel(channel)
+  return script
+}

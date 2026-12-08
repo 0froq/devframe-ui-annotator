@@ -6,8 +6,8 @@ export interface PickerOptions {
   doc?: Document
   /** Fires on every hover update, with the element the ring should follow. */
   onHover?: (el: Element | null) => void
-  /** Fires once, with the captured target, when a click confirms the pick. */
-  onPick?: (target: AnnotationTarget) => void
+  /** Fires once, with the captured target and the element, when a click confirms the pick. */
+  onPick?: (target: AnnotationTarget, el: Element) => void
   /** Fires when pick mode ends without a selection. */
   onCancel?: () => void
   /** Test seam: resolve the element under a viewport point. */
@@ -79,7 +79,7 @@ export function createPicker(options: PickerOptions = {}): Picker {
     stop()
     if (!el)
       return
-    options.onPick?.(captureTarget(el, options.capture))
+    options.onPick?.(captureTarget(el, options.capture), el)
   }
 
   function onContextMenu(event: MouseEvent): void {
