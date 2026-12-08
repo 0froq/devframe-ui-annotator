@@ -4,6 +4,12 @@ export const ANNOTATE_CHANNEL = 'ui-annotator:channel'
 /** Default devframe id. Drives the RPC namespace and the mount path. */
 export const DEFAULT_ID = 'ui-annotator'
 
+/** RPC namespace every function id is registered under. */
+export const RPC_NAMESPACE = DEFAULT_ID
+
+/** Shared-state key the panel mirrors, `<namespace>:<key>`. */
+export const ANNOTATIONS_STATE_KEY = `${DEFAULT_ID}:annotations`
+
 /** Mount path a host serves the panel under. */
 export const BASE_PATH = '/__ui-annotator/'
 

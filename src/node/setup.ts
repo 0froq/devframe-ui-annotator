@@ -1,14 +1,46 @@
 import type { DevframeNodeContext } from 'devframe'
+import type { Annotation } from '../shared/types.ts'
+import { RPC_NAMESPACE } from '../shared/base-path.ts'
+import { createRuntime, type AnnotateRuntime } from './runtime.ts'
+import { registerAgentSurface } from './agent.ts'
+import { buildServerFunctions } from './rpc/index.ts'
+import type { DeliverySink } from './sinks/types.ts'
 
 export interface AnnotateRuntimeOptions {
-  /** Resolved devframe id, used to namespace RPC ids and the channel name. */
-  id: string
+  /** Persist annotations to this JSON file. In memory when omitted. */
+  persistTo?: string
+  /** Extra delivery targets beyond the wait queue. */
+  sinks?: DeliverySink[]
 }
 
 /**
- * Register everything the node side owns: RPC functions, the agent surface and
- * the delivery sinks. Called from the definition's `setup(ctx)`.
- *
- * Populated by T9 (RPC), T10 (agent surface) and T12 (sinks).
+ * Register everything the node side owns: the RPC namespace the panel calls,
+ * the agent surface an MCP client reaches, and the shared state the panel
+ * mirrors. Returns the runtime so a host (or a test) can drive it directly.
  */
-export function setupAnnotate(_ctx: DevframeNodeContext, _options: AnnotateRuntimeOptions): void {}
+export async function setupAnnotate(
+  ctx: DevframeNodeContext,
+  options: AnnotateRuntimeOptions = {},
+): Promise<AnnotateRuntime> {
+  const runtime = createRuntime({ persistTo: options.persistTo, sinks: options.sinks })
+  await runtime.store.ready
+
+  const ns = ctx.scope(RPC_NAMESPACE)
+  for (const fn of buildServerFunctions(runtime))
+    ns.rpc.register(fn)
+
+  registerAgentSurface(ctx.agent, runtime)
+
+  const state = await ns.rpc.sharedState<Annotation[]>('annotations', {
+    initialValue: runtime.store.list(),
+  })
+  runtime.store.subscribe(() => {
+    const next = runtime.store.list()
+    state.mutate((draft) => {
+      draft.length = 0
+      draft.push(...next)
+    })
+  })
+
+  return runtime
+}

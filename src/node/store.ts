@@ -31,6 +31,8 @@ export interface AnnotationStore {
   setDelivery: (id: string, results: DeliveryResult[]) => Annotation | undefined
   /** Resolves once the latest mutation is on disk. No-op without `persistTo`. */
   flush: () => Promise<void>
+  /** Called after every mutation, so a live view can re-read the list. */
+  subscribe: (listener: () => void) => () => void
   size: () => number
 }
 
@@ -60,6 +62,13 @@ export function createAnnotationStore(options: StoreOptions = {}): AnnotationSto
 
   let dirty = false
   let writing: Promise<void> | undefined
+  const listeners = new Set<() => void>()
+
+  function changed(): void {
+    toDisk()
+    for (const listener of listeners)
+      listener()
+  }
 
   function toDisk(): void {
     if (!persistTo)
@@ -122,7 +131,7 @@ export function createAnnotationStore(options: StoreOptions = {}): AnnotationSto
     if (input.targetSession)
       annotation.targetSession = input.targetSession
     items.set(annotation.id, annotation)
-    toDisk()
+    changed()
     return annotation
   }
 
@@ -138,14 +147,14 @@ export function createAnnotationStore(options: StoreOptions = {}): AnnotationSto
     if (patch.targetSession !== undefined)
       next.targetSession = patch.targetSession
     items.set(id, next)
-    toDisk()
+    changed()
     return next
   }
 
   function remove(id: string): boolean {
     const removed = items.delete(id)
     if (removed)
-      toDisk()
+      changed()
     return removed
   }
 
@@ -155,8 +164,13 @@ export function createAnnotationStore(options: StoreOptions = {}): AnnotationSto
       return undefined
     const next: Annotation = { ...current, updatedAt: now(), delivery: results }
     items.set(id, next)
-    toDisk()
+    changed()
     return next
+  }
+
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 
   return {
@@ -168,6 +182,7 @@ export function createAnnotationStore(options: StoreOptions = {}): AnnotationSto
     remove,
     setDelivery,
     flush,
+    subscribe,
     size: () => items.size,
   }
 }
