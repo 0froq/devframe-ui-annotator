@@ -21,6 +21,7 @@ const config: UserConfig = {
       quiet: true,
     }),
   ],
+
 }
 
 export default config
