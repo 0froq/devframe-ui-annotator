@@ -49,6 +49,8 @@ export interface Annotation {
   route: string
   /** `location.href` at pick time. */
   url: string
+  /** Waiter label this annotation is meant for, when the panel picked one. */
+  targetSession?: string
   /** Last delivery attempt per sink. */
   delivery?: DeliveryResult[]
 }
