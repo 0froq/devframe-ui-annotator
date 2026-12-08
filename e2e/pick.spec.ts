@@ -9,7 +9,7 @@ function panel(page: Page): FrameLocator {
 
 async function startPicking(page: Page): Promise<void> {
   const frame = panel(page)
-  const start = frame.getByRole('button', { name: 'Start picking' })
+  const start = frame.getByRole('button', { name: 'Pick' })
   await expect(start).toBeEnabled()
   await start.click()
   // The live region only appears once the page script itself is in pick mode,
@@ -38,7 +38,7 @@ for (const fixture of fixtures) {
       await page.locator('#cta').click()
 
       const frame = panel(page)
-      await frame.getByPlaceholder('What is wrong with this element?').fill('this jumps on hover')
+      await frame.getByPlaceholder('What should change?').fill('this jumps on hover')
       await frame.getByRole('button', { name: 'Attach' }).click()
 
       await expect(frame.getByText('this jumps on hover')).toBeVisible()
@@ -50,14 +50,17 @@ for (const fixture of fixtures) {
       await page.locator('#cta').click()
 
       const frame = panel(page)
-      await frame.getByPlaceholder('What is wrong with this element?').fill('resolve me')
+      await frame.getByPlaceholder('What should change?').fill('resolve me')
       await frame.getByRole('button', { name: 'Attach' }).click()
 
-      // Annotations survive across tests on one server, so address the row by text.
-      const row = frame.locator('li').filter({ hasText: 'resolve me' })
+      // Annotations survive across tests on one server, so address the row by its
+      // still-open Resolve button rather than by text (a resolved row keeps the text).
+      const row = frame.locator('li').filter({ has: frame.getByRole('button', { name: 'Resolve', exact: true }) }).filter({ hasText: 'resolve me' }).first()
       await row.getByRole('button', { name: 'Resolve', exact: true }).click()
 
-      await expect(frame.locator('li.resolved').filter({ hasText: 'resolve me' })).toHaveCount(1)
+      // Once resolved the row loses its Resolve button and dims. The design
+      // system owns the markup, so the signal is the missing button, not a class.
+      await expect(frame.locator('li').filter({ hasText: 'resolve me' }).filter({ has: frame.getByRole('button', { name: 'Resolve', exact: true }) })).toHaveCount(0)
     })
   })
 }

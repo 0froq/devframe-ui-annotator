@@ -13,25 +13,25 @@ test.describe('sandbox app', () => {
     const counter = page.locator('.counter')
 
     await expect(counter).toHaveText('clicked 0×')
-    await frame.getByRole('button', { name: 'Start picking' }).click()
+    await frame.getByRole('button', { name: 'Pick' }).click()
     await expect(page.locator('[data-ui-annotator-status]'))
       .toHaveText('Picking an element, press Escape to cancel')
 
     await page.locator('[data-testid=save]').click()
 
     await expect(counter).toHaveText('clicked 0×')
-    await expect(frame.getByPlaceholder('What is wrong with this element?')).toBeVisible()
+    await expect(frame.getByPlaceholder('What should change?')).toBeVisible()
   })
 
   test('an attached comment lands in the list and draws a pin', async ({ page }) => {
     await page.goto(SANDBOX)
     const frame = page.frameLocator('iframe.ui-annotator-dock')
 
-    await frame.getByRole('button', { name: 'Start picking' }).click()
+    await frame.getByRole('button', { name: 'Pick' }).click()
     await expect(page.locator('[data-ui-annotator-status]')).not.toBeEmpty()
     await page.locator('[data-testid=save]').click()
 
-    await frame.getByPlaceholder('What is wrong with this element?').fill('sandbox pick works')
+    await frame.getByPlaceholder('What should change?').fill('sandbox pick works')
     await frame.getByRole('button', { name: 'Attach' }).click()
 
     await expect(frame.getByText('sandbox pick works')).toBeVisible()

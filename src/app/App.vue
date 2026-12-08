@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import type { Annotation, AnnotationTarget } from '../shared/types.ts'
+import ActionButton from '@antfu/design/components/Action/ActionButton.vue'
+import DisplayBadge from '@antfu/design/components/Display/DisplayBadge.vue'
+import FeedbackEmptyState from '@antfu/design/components/Feedback/FeedbackEmptyState.vue'
+import FormTextarea from '@antfu/design/components/Form/FormTextarea.vue'
+import LayoutToolbar from '@antfu/design/components/Layout/LayoutToolbar.vue'
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { connectApi, type PanelApi, type WaiterInfo } from './api.ts'
 import { connectPanel, type PanelChannelApi } from './channel.ts'
@@ -12,7 +17,7 @@ const comment = ref('')
 const picking = ref(false)
 const error = ref<string>()
 const busy = ref(false)
-const route = ref(window.location.pathname)
+const route = ref('')
 const waiters = ref<WaiterInfo[]>([])
 const recipient = ref<string>('')
 let poll: ReturnType<typeof setInterval> | undefined
@@ -21,13 +26,13 @@ const connectionLabel = computed(() => {
   if (error.value)
     return error.value
   if (!api.value)
-    return 'connecting…'
-  return api.value.status() === 'connected' ? 'connected' : api.value.status()
+    return 'connecting'
+  return api.value.status() === 'connected' ? '' : api.value.status()
 })
 
 const openCount = computed(() => annotations.value.filter(item => item.status !== 'resolved').length)
 
-/** Pins belong to the page they were picked on; another route's pins would float. */
+/** Pins belong to the page they were picked on. Another route's pins would float. */
 const visible = computed(() => annotations.value.filter(item => item.route === route.value))
 
 const recipientOptions = computed(() => {
@@ -52,7 +57,7 @@ async function attach(): Promise<void> {
   if (!target || !text || !api.value || !panel.value)
     return
   busy.value = true
-  // The panel is an iframe: its own `window.location` is the mount path, not the
+  // The panel is an iframe. Its own `window.location` is the mount path, not the
   // app page the annotation belongs to.
   const where = await panel.value.location().catch(() => ({ pathname: window.location.pathname, href: window.location.href }))
   api.value.add({
@@ -62,9 +67,9 @@ async function attach(): Promise<void> {
     url: where.href,
     ...recipient.value ? { targetSession: recipient.value } : {},
   }).then(() => {
-    void refreshWaiters()
     pendingTarget.value = undefined
     comment.value = ''
+    void refreshWaiters()
   }).catch((cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }).finally(() => {
@@ -81,7 +86,7 @@ async function togglePicking(): Promise<void> {
   if (!panel.value)
     return
   const next = !picking.value
-  // Flip first: the channel call waits for the page script's handshake, and a
+  // Flip first. The channel call waits for the page script's handshake, and a
   // button that does nothing for a second reads as broken.
   picking.value = next
   try {
@@ -153,82 +158,103 @@ watchEffect(() => {
 </script>
 
 <template>
-  <main class="panel">
-    <header class="bar">
-      <button class="pick" :class="{ on: picking }" @click="togglePicking">
-        {{ picking ? 'Stop picking' : 'Start picking' }}
-      </button>
-      <span class="count">{{ openCount }} open</span>
-      <span class="waiters" :title="waiters.length > 0 ? 'A waiting agent will receive the next annotation' : 'No agent is waiting right now'">
-        {{ waiters.length > 0 ? `${waiters.length} waiting` : 'nobody waiting' }}
+  <main class="bg-base color-base h-screen flex flex-col font-sans text-sm">
+    <LayoutToolbar :glass="false" class="h-nav">
+      <span class="flex items-center gap-1.5 shrink-0 font-semibold select-none">
+        <span class="i-ph-crosshair-duotone text-base color-active" />
+        <span>Annotator</span>
       </span>
-      <span class="status" :class="{ bad: !!error }">{{ connectionLabel }}</span>
-    </header>
+      <span class="truncate op-fade text-xs select-none">{{ openCount }} open</span>
 
-    <form v-if="pendingTarget" class="compose" @submit.prevent="attach">
-      <p class="where">{{ pendingTarget.description }}</p>
-      <textarea v-model="comment" rows="3" placeholder="What is wrong with this element?" />
-      <label v-if="recipientOptions.length > 1" class="who">
+      <template #end>
+        <span
+          class="text-xs op-fade select-none"
+          :title="waiters.length > 0 ? 'A waiting agent receives the next annotation' : 'No agent is waiting'"
+        >
+          {{ waiters.length > 0 ? `${waiters.length} waiting` : 'no agent' }}
+        </span>
+        <span v-if="connectionLabel" class="text-xs text-error truncate max-w-32" :title="connectionLabel">
+          {{ connectionLabel }}
+        </span>
+        <ActionButton
+          :variant="picking ? 'primary' : 'action'"
+          size="sm"
+          icon="i-ph:crosshair-duotone"
+          @click="togglePicking"
+        >
+          {{ picking ? 'Stop' : 'Pick' }}
+        </ActionButton>
+      </template>
+    </LayoutToolbar>
+
+    <form v-if="pendingTarget" class="px-3 py-2 border-b border-base flex flex-col gap-2" @submit.prevent="attach">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="i-ph-cursor-click-duotone color-active shrink-0" />
+        <code class="font-mono text-xs truncate">{{ pendingTarget.description }}</code>
+        <DisplayBadge v-if="pendingTarget.component?.name" :text="pendingTarget.component.name" class="shrink-0" />
+      </div>
+      <FormTextarea v-model="comment" :rows="3" :resize="false" placeholder="What should change?" />
+      <label v-if="recipientOptions.length > 1" class="flex items-center gap-2 text-xs color-muted">
         Send to
-        <select v-model="recipient">
+        <select v-model="recipient" class="bg-raised border border-base rounded px-1.5 py-0.5 color-base">
           <option value="">first waiting agent</option>
           <option v-for="option in recipientOptions" :key="option" :value="option">{{ option }}</option>
         </select>
       </label>
-      <div class="row">
-        <button type="button" class="ghost" @click="cancelComment">Cancel</button>
-        <button type="submit" :disabled="busy || !comment.trim()">Attach</button>
+      <div class="flex gap-2 justify-end">
+        <ActionButton variant="text" size="sm" @click="cancelComment">
+          Cancel
+        </ActionButton>
+        <ActionButton type="submit" variant="primary" size="sm" :disabled="busy || !comment.trim()" :loading="busy">
+          Attach
+        </ActionButton>
       </div>
     </form>
 
-    <ul class="list">
-      <li v-for="item in annotations" :key="item.id" :class="[item.status, { other: item.route !== route }]">
-        <button class="reveal" @click="reveal(item)">
-          <span class="num">{{ item.status === 'resolved' ? '✓' : annotations.indexOf(item) + 1 }}</span>
-          <span class="text">{{ item.comment }}</span>
-          <code class="target">{{ item.target.description }}</code>
+    <ul v-if="annotations.length > 0" class="m-0 p-0 list-none overflow-auto">
+      <li
+        v-for="(item, index) in annotations"
+        :key="item.id"
+        class="px-3 py-2 border-b border-base flex items-start gap-2"
+        :class="{ 'op50': item.status === 'resolved' || item.route !== route }"
+      >
+        <button class="flex-1 min-w-0 flex items-start gap-2 text-left bg-transparent border-0 p-0 color-base cursor-pointer" @click="reveal(item)">
+          <span class="font-mono text-xs tabular-nums color-active shrink-0 w-4 text-right">
+            {{ item.status === 'resolved' ? '✓' : index + 1 }}
+          </span>
+          <span class="flex flex-col gap-0.5 min-w-0">
+            <span class="truncate">{{ item.comment }}</span>
+            <span class="flex items-center gap-1.5 min-w-0">
+              <code class="font-mono text-xs op-fade truncate">{{ item.target.description }}</code>
+              <code v-if="item.route !== route" class="font-mono text-xs op-mute truncate">{{ item.route }}</code>
+            </span>
+          </span>
         </button>
-        <code v-if="item.route !== route" class="route">{{ item.route }}</code>
-        <span v-if="item.targetSession" class="who-label">→ {{ item.targetSession }}</span>
-        <span v-if="item.delivery?.some(result => !result.ok)" class="warn">sink failed</span>
-        <button v-if="item.status !== 'resolved'" class="ghost" @click="resolve(item.id)">Resolve</button>
-        <button class="ghost" @click="remove(item.id)">Delete</button>
+        <DisplayBadge
+          v-if="item.delivery?.some(result => !result.ok)"
+          text="sink failed"
+          color="amber"
+          class="shrink-0"
+        />
+        <span v-if="item.targetSession" class="text-xs op-fade shrink-0">{{ item.targetSession }}</span>
+        <ActionButton v-if="item.status !== 'resolved'" variant="text" size="sm" @click="resolve(item.id)">
+          Resolve
+        </ActionButton>
+        <ActionButton variant="text" size="sm" @click="remove(item.id)">
+          Delete
+        </ActionButton>
       </li>
     </ul>
 
-    <p v-if="annotations.length === 0" class="empty">No annotations yet. Start picking, then click an element in the app.</p>
+    <FeedbackEmptyState
+      v-else
+      class="flex-1"
+      icon="i-ph:crosshair-duotone"
+      title="Nothing pinned yet"
+    >
+      <template #hint>
+        Press Pick, then click an element in the app.
+      </template>
+    </FeedbackEmptyState>
   </main>
 </template>
-
-<style scoped>
-.panel { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #e8e8ea; background: #15171c; min-height: 100vh; display: flex; flex-direction: column; }
-.bar { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #262a33; position: sticky; top: 0; background: inherit; }
-.pick { font: inherit; font-weight: 600; padding: 5px 10px; border-radius: 6px; border: 1px solid #3a3f4b; background: #22262e; color: inherit; cursor: pointer; }
-.pick.on { background: #7c6bff; border-color: #7c6bff; color: #0b0e13; }
-.count { color: #9aa0ad; }
-.status { margin-left: auto; color: #6f7684; font-size: 12px; }
-.status.bad { color: #ff7b72; }
-.compose { padding: 12px; border-bottom: 1px solid #262a33; display: grid; gap: 8px; }
-.where { margin: 0; font: 600 12px/1.4 ui-monospace, monospace; color: #4dd4ac; }
-textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #333845; background: #1b1e25; color: inherit; resize: vertical; }
-.row { display: flex; gap: 8px; justify-content: flex-end; }
-button { font: inherit; cursor: pointer; }
-.row > button[type='submit'] { padding: 5px 12px; border-radius: 6px; border: 1px solid #7c6bff; background: #7c6bff; color: #0b0e13; font-weight: 600; }
-.row > button[type='submit']:disabled { opacity: .45; cursor: default; }
-.ghost { padding: 3px 8px; border-radius: 6px; border: 1px solid #333845; background: transparent; color: #b9bfca; }
-.list { list-style: none; margin: 0; padding: 0; overflow: auto; }
-.list li { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #1e222a; }
-.list li.resolved { opacity: .55; }
-.reveal { flex: 1; display: flex; gap: 8px; align-items: baseline; text-align: left; background: transparent; border: 0; color: inherit; padding: 0; }
-.num { width: 18px; height: 18px; border-radius: 50%; background: #7c6bff; color: #0b0e13; font: 700 10px/18px ui-monospace, monospace; text-align: center; flex: none; }
-.list li.resolved .num { background: #3a3f4b; color: #b9bfca; }
-.text { flex: 1; }
-.target { color: #6f7684; font-size: 11px; }
-.warn { color: #ffb020; font-size: 11px; }
-.waiters { color: #4dd4ac; font-size: 11px; }
-.who { display: flex; gap: 6px; align-items: center; color: #9aa0ad; font-size: 12px; }
-.who select { font: inherit; background: #1b1e25; color: inherit; border: 1px solid #333845; border-radius: 6px; padding: 2px 6px; }
-.list li.other { opacity: .5; }
-.route, .who-label { color: #6f7684; font-size: 11px; }
-.empty { padding: 20px 12px; color: #6f7684; }
-</style>

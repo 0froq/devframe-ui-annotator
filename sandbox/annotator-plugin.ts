@@ -14,6 +14,19 @@ export interface AnnotatorViteOptions extends AnnotateDevframeOptions {
 
 const DOCK_ATTR = 'data-ui-annotator-dock'
 
+const DOCK_STYLE = `
+  .ui-annotator-dock { position: fixed; top: 0; right: 0; z-index: 2147483000;
+    width: 380px; max-width: 92vw; height: 100vh; border: 0;
+    border-left: 1px solid #8882; background: #fff;
+    box-shadow: -8px 0 30px rgb(0 0 0 / 10%); }
+  .ui-annotator-dock[hidden] { display: none; }
+  .ui-annotator-toggle { position: fixed; right: 14px; bottom: 14px; z-index: 2147483001;
+    font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; padding: 8px 12px;
+    border-radius: 999px; border: 1px solid #8882; background: #fff;
+    color: #262626; cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 12%); }
+  .ui-annotator-toggle:hover { background: #f6f6f6; }
+`
+
 /**
  * One plugin line and the annotator is a floating dock over your app:
  * `@devframes/vite/hub` serves the devframe (panel, RPC, MCP, page script), and
@@ -34,18 +47,7 @@ export function annotatorDevframe(options: AnnotatorViteOptions = {}): Plugin[] 
     transformIndexHtml(html) {
       if (html.includes(DOCK_ATTR))
         return html
-      const style = `
-        <style ${DOCK_ATTR}-style>
-          .ui-annotator-dock { position: fixed; top: 0; right: 0; z-index: 2147483000;
-            width: 380px; max-width: 92vw; height: 100vh; border: 0;
-            border-left: 1px solid #262a33; background: #15171c;
-            box-shadow: -8px 0 30px rgb(0 0 0 / 18%); }
-          .ui-annotator-dock[hidden] { display: none; }
-          .ui-annotator-toggle { position: fixed; right: 12px; bottom: 12px; z-index: 2147483001;
-            font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; padding: 8px 12px;
-            border-radius: 999px; border: 1px solid #3a3f4b; background: #22262e;
-            color: #e8e8ea; cursor: pointer; }
-        </style>`
+      const style = `<style ${DOCK_ATTR}-style>${DOCK_STYLE}</style>`
       const iframe = `<iframe class="ui-annotator-dock" ${DOCK_ATTR} title="UI Annotator" src="${frameSrc}"${open ? '' : ' hidden'}></iframe>`
       const toggle = '<button class="ui-annotator-toggle" type="button" data-ui-annotator-toggle>Annotate</button>'
       const inline = `

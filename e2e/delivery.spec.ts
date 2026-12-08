@@ -38,11 +38,11 @@ test('a pending wait is fulfilled the moment the user attaches a comment', async
   })
 
   const frame = page.frameLocator('iframe.dock')
-  await frame.getByRole('button', { name: 'Start picking' }).click()
+  await frame.getByRole('button', { name: 'Pick' }).click()
   await expect(page.locator('[data-ui-annotator-status]')).toHaveText('Picking an element, press Escape to cancel')
 
   await page.locator('#cta').click()
-  await frame.getByPlaceholder('What is wrong with this element?').fill('the agent should get this')
+  await frame.getByPlaceholder('What should change?').fill('the agent should get this')
   await frame.getByRole('button', { name: 'Attach' }).click()
 
   const answer = await waiting
