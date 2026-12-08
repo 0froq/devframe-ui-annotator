@@ -23,6 +23,8 @@ export interface AnnotateProtocol extends InPageChannelProtocol {
       'highlight': (selector: string) => void
       /** Remove the flash ring. */
       'clear-highlight': () => void
+      /** The page's own location: the panel is an iframe and cannot read it. */
+      'location': () => { pathname: string, href: string }
     }
   }
   events: {

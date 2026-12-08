@@ -50,12 +50,15 @@ test('a pending wait is fulfilled the moment the user attaches a comment', async
 
   expect(answer.error).toBeUndefined()
   const payload = JSON.parse(answer.result?.content?.[0]?.text ?? '{}') as {
-    annotations: { comment: string, status: string }[]
+    annotations: { comment: string, status: string, route: string, url: string }[]
     timedOut: boolean
   }
   expect(payload.timedOut).toBe(false)
   expect(payload.annotations[0]?.comment).toBe('the agent should get this')
   expect(payload.annotations[0]?.status).toBe('delivered')
+  // The annotation belongs to the app page, not to the panel's own iframe URL.
+  expect(payload.annotations[0]?.route).toBe('/react/')
+  expect(payload.annotations[0]?.url).toContain('/react/')
   // The attach click is what woke it; anything near the 30s budget means it did not.
   expect(elapsed).toBeLessThan(10_000)
 })

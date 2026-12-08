@@ -169,6 +169,19 @@ describe('hover and flash', () => {
     expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' })
   })
 
+  it('clears the flash ring on its own after three seconds', () => {
+    vi.useFakeTimers()
+    addBadge('target')
+    const overlay = createOverlay()
+
+    overlay.flash('#target')
+    expect(shadow().querySelector<HTMLElement>('.flash')?.style.display).toBe('')
+
+    vi.advanceTimersByTime(3000)
+    expect(shadow().querySelector<HTMLElement>('.flash')?.style.display).toBe('none')
+    vi.useRealTimers()
+  })
+
   it('clears the flash ring', () => {
     addBadge('target')
     const overlay = createOverlay()

@@ -46,17 +46,20 @@ async function refreshWaiters(): Promise<void> {
   }
 }
 
-function attach(): void {
+async function attach(): Promise<void> {
   const target = pendingTarget.value
   const text = comment.value.trim()
-  if (!target || !text || !api.value)
+  if (!target || !text || !api.value || !panel.value)
     return
   busy.value = true
+  // The panel is an iframe: its own `window.location` is the mount path, not the
+  // app page the annotation belongs to.
+  const where = await panel.value.location().catch(() => ({ pathname: window.location.pathname, href: window.location.href }))
   api.value.add({
     comment: text,
     target,
-    route: window.location.pathname,
-    url: window.location.href,
+    route: where.pathname,
+    url: where.href,
     ...recipient.value ? { targetSession: recipient.value } : {},
   }).then(() => {
     void refreshWaiters()
@@ -122,7 +125,7 @@ onMounted(async () => {
   try {
     api.value = await connectApi()
     annotations.value = api.value.current()
-    route.value = window.location.pathname
+    route.value = await panel.value.location().then(where => where.pathname).catch(() => window.location.pathname)
     api.value.subscribe(() => {
       annotations.value = api.value?.current() ?? []
     })

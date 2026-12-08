@@ -53,11 +53,13 @@ export function createRuntime(options: AnnotateRuntimeOptions = {}): AnnotateRun
     // Hand it to a waiter before the sinks run: the agent should not wait on a
     // webhook.
     queue.push(annotation)
-    if (sinks.length === 0)
-      return annotation
-    const results = await runSinks(annotation)
-    const updated = store.setDelivery(annotation.id, results)
-    return updated ?? annotation
+    const updated = sinks.length === 0
+      ? annotation
+      : store.setDelivery(annotation.id, await runSinks(annotation)) ?? annotation
+    // Persist before returning: with `persistTo` set, an attached comment must
+    // survive a dev server restart, and nothing else would write it out.
+    await store.flush()
+    return updated
   }
 
   async function redeliver(annotation: Annotation): Promise<Annotation | undefined> {

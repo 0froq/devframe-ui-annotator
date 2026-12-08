@@ -30,6 +30,7 @@ export interface PageScriptOptions {
 }
 
 export interface PageScript {
+  location: () => { pathname: string, href: string }
   startPick: () => void
   stopPick: () => void
   setPins: (pins: PinSpec[]) => void
@@ -85,6 +86,13 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
       channel?.emit('pick-cancelled')
     },
   })
+
+  function location(): { pathname: string, href: string } {
+    return {
+      pathname: doc.location?.pathname ?? '/',
+      href: doc.location?.href ?? '',
+    }
+  }
 
   function startPick(): void {
     announce(doc, 'Picking an element, press Escape to cancel')
@@ -149,7 +157,7 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
       doc.defaultView.history.replaceState = originalReplace
   }
 
-  return { startPick, stopPick, setPins, highlight, clearHighlight, attachChannel, overlay, picker, dispose }
+  return { location, startPick, stopPick, setPins, highlight, clearHighlight, attachChannel, overlay, picker, dispose }
 }
 
 /**
@@ -166,6 +174,7 @@ export function boot(): PageScript {
       'set-pins': { type: 'action', jsonSerializable: true, handler: pins => script.setPins(pins) },
       'highlight': { type: 'action', handler: selector => script.highlight(selector) },
       'clear-highlight': { type: 'action', handler: () => script.clearHighlight() },
+      'location': { type: 'query', jsonSerializable: true, handler: () => script.location() },
     },
     events: {},
   })

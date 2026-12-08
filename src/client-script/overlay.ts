@@ -125,6 +125,7 @@ export function createOverlay(options: OverlayOptions = {}): Overlay {
 
   const pins = new Map<string, Pin>()
   let flashSelector: string | undefined
+  let flashTimer: ReturnType<typeof setTimeout> | undefined
   let staleSnapshot: string[] = []
   let rafId = 0
   let tracking = false
@@ -169,6 +170,7 @@ export function createOverlay(options: OverlayOptions = {}): Overlay {
   }
 
   function revalidate(): void {
+    scheduleReposition()
     for (const pin of pins.values()) {
       if (pin.el && pin.el.isConnected) {
         markStale(pin, false)
@@ -282,16 +284,24 @@ export function createOverlay(options: OverlayOptions = {}): Overlay {
     const el = doc.querySelector(selector)
     if (!el)
       return
+    if (flashTimer)
+      clearTimeout(flashTimer)
     flashLayer.style.display = ''
     flashSelector = selector
     flashLayer.dataset.on = 'true'
     place(flashRing, el)
     const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    // The ring is a pointer, not a state: it goes away on its own.
+    flashTimer = setTimeout(clearFlash, 3000)
     syncTracking()
   }
 
   function clearFlash(): void {
+    if (flashTimer) {
+      clearTimeout(flashTimer)
+      flashTimer = undefined
+    }
     flashLayer.style.display = 'none'
     flashSelector = undefined
     flashLayer.dataset.on = 'false'

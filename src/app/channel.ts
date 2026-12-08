@@ -12,6 +12,8 @@ export interface PanelChannelApi {
   setPins: (pins: PinSpec[]) => Promise<void>
   highlight: (selector: string) => Promise<void>
   clearHighlight: () => Promise<void>
+  /** The app page's own pathname and href. */
+  location: () => Promise<{ pathname: string, href: string }>
   onPicked: (listener: (target: AnnotationTarget) => void) => () => void
   onPickCancelled: (listener: () => void) => () => void
   onRouteChanged: (listener: (route: string) => void) => () => void
@@ -61,6 +63,10 @@ export function connectPanel(): PanelChannelApi {
     clearHighlight: async () => {
       await ready()
       await channel.call('clear-highlight')
+    },
+    location: async () => {
+      await ready()
+      return channel.call('location')
     },
     onPicked: listener => channel.on('picked', listener),
     onPickCancelled: listener => channel.on('pick-cancelled', listener),
