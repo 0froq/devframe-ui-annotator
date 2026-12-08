@@ -1,0 +1,17 @@
+/** In-page channel name. Namespaced with the devframe id, like RPC ids. */
+export const ANNOTATE_CHANNEL = 'ui-annotator:channel'
+
+/** Default devframe id. Drives the RPC namespace and the mount path. */
+export const DEFAULT_ID = 'ui-annotator'
+
+/** Mount path a host serves the panel under. */
+export const BASE_PATH = '/__ui-annotator/'
+
+/** Default `wait` budget, in seconds. */
+export const DEFAULT_WAIT_SEC = 120
+
+/** Hard cap on a `wait` call, in seconds. Most MCP clients time a tool call out earlier. */
+export const MAX_WAIT_SEC = 240
+
+/** Characters of `outerHTML` kept per target. */
+export const DEFAULT_MAX_HTML_CHARS = 4000

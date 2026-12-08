@@ -1,12 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { defineDevframe } from 'devframe'
 import pkg from '../../package.json' with { type: 'json' }
+import { BASE_PATH, DEFAULT_ID } from '../shared/base-path.ts'
 import { setupAnnotate } from './setup.ts'
-
-/** Devframe id. Prefixes the RPC namespace, the in-page channel and the mount path. */
-const DEFAULT_ID = 'ui-annotator'
-/** Mount path a host serves the panel under. */
-const BASE_PATH = '/__ui-annotator/'
 
 /** Absolute path to the built panel SPA (written by `build:app`). */
 const clientAssets = fileURLToPath(new URL('../app/', import.meta.url))
