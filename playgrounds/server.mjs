@@ -34,10 +34,12 @@ function requireBuilt(path, hint) {
 }
 
 async function main() {
+  const fixture = process.argv[2] === 'vue' ? 'vue' : 'react'
+
   requireBuilt(resolve(injectDir, 'index.mjs'), 'pnpm build')
   requireBuilt(resolve(panelDir, 'index.html'), 'pnpm build')
-  requireBuilt(resolve(HERE, 'react/dist/index.html'), 'pnpm build:fixtures')
-  requireBuilt(resolve(HERE, 'vue/dist/index.html'), 'pnpm build:fixtures')
+  // Only the fixture being served: building the other one is not this run's job.
+  requireBuilt(resolve(HERE, `${fixture}/dist/index.html`), 'pnpm build:fixtures')
 
   const bindHost = '127.0.0.1'
   const port = await getPort({ host: bindHost, port: 4478 })
@@ -61,7 +63,6 @@ async function main() {
   await new Promise(resolve => server.listen(port, bindHost, resolve))
   await instance.ready
 
-  const fixture = process.argv[2] === 'vue' ? 'vue' : 'react'
   process.stdout.write(`\n  UI Annotator playground: ${origin}/${fixture}/\n  panel: ${origin}${basePath}\n\n`)
 }
 

@@ -15,7 +15,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node playgrounds/server.mjs react',
+      // Both fixtures are exercised by the suite; the server only checks the one
+      // it serves, so build them here.
+      command: 'pnpm build:fixtures && node playgrounds/server.mjs react',
       url: 'http://localhost:4478/react/',
       reuseExistingServer: true,
       timeout: 90_000,

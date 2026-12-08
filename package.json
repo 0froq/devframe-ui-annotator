@@ -48,7 +48,8 @@
     "play:react": "node playgrounds/server.mjs react",
     "play:vue": "node playgrounds/server.mjs vue",
     "build:client": "vite build --config src/client-script/vite.config.ts",
-    "sandbox": "vite --config sandbox/vite.config.ts"
+    "sandbox": "node scripts/sandbox.mjs",
+    "demo": "node scripts/demo.mjs"
   },
   "peerDependencies": {
     "devframe": "^1.4.0"
