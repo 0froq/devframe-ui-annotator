@@ -1,8 +1,7 @@
 import type { UserConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
-import { viteDevframeHub } from '@devframes/vite/hub'
-import { createAnnotateDevframe } from '../src/node/index.ts'
+import { annotatorDevframe } from './annotator-plugin.ts'
 
 /**
  * A real Vite app with the annotator mounted inside it: the hub serves the dock
@@ -14,12 +13,7 @@ const config: UserConfig = {
   server: { port: 5180 },
   plugins: [
     vue(),
-    viteDevframeHub({
-      devframes: [createAnnotateDevframe()],
-      // Local sandbox only: the hub otherwise opens on its OTP gate.
-      auth: false,
-      quiet: true,
-    }),
+    annotatorDevframe(),
   ],
 
 }

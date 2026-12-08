@@ -13,10 +13,19 @@ export default defineConfig({
     baseURL: 'http://localhost:4478',
     ...devices['Desktop Chrome'],
   },
-  webServer: {
-    command: 'node playgrounds/server.mjs react',
-    url: 'http://localhost:4478/react/',
-    reuseExistingServer: true,
-    timeout: 90_000,
-  },
+  webServer: [
+    {
+      command: 'node playgrounds/server.mjs react',
+      url: 'http://localhost:4478/react/',
+      reuseExistingServer: true,
+      timeout: 90_000,
+    },
+    {
+      // The plugin path: a plain Vite app with the dock mounted by one plugin line.
+      command: 'pnpm sandbox',
+      url: 'http://localhost:5180/',
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
 })
