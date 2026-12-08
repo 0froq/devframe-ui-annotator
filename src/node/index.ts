@@ -28,6 +28,21 @@ function resolveClientAssets(): string {
 
 const clientAssets = resolveClientAssets()
 
+/**
+ * Absolute path to the built page script. Declared as the dock's `clientScript`
+ * so a host (hub, Vite DevTools, the CLI) imports it into the user app's page
+ * with no wiring of its own — resolved through the package's `./client-script`
+ * export for the same reason as `clientAssets` above.
+ */
+function resolveClientScriptBundle(): string {
+  try {
+    return createRequire(import.meta.url).resolve(`${pkg.name}/client-script`)
+  }
+  catch {
+    return fileURLToPath(new URL('../../dist/client-script/index.mjs', import.meta.url))
+  }
+}
+
 export interface AnnotateDevframeOptions {
   /** Override the devframe id, the mount path default and the CLI command. */
   id?: string
@@ -60,6 +75,15 @@ export function createAnnotateDevframe(options: AnnotateDevframeOptions = {}) {
     icon: 'ph:cursor-duotone',
     basePath: options.basePath ?? BASE_PATH,
     clientAssets,
+    dock: {
+      // Ours is a page script, not a panel-only tool: it has to be live as soon
+      // as the app loads, so the dock does not gate it.
+      category: '~builtin',
+      clientScript: {
+        importFrom: resolveClientScriptBundle(),
+        eager: true,
+      },
+    },
     cli: {
       command: 'devframe-ui-annotator',
       port: 9899,

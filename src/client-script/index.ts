@@ -7,5 +7,9 @@ export * from './page-script.ts'
 
 import { boot } from './page-script.ts'
 
+// The hub imports this module and calls its default export; the side effect
+// below covers hosts that only import it.
+export default boot
+
 if (typeof document !== 'undefined')
   void boot()

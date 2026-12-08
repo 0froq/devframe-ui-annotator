@@ -164,7 +164,16 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
  * Entry the dock imports: create the page script and hand it the real
  * in-page channel endpoint.
  */
+let instance: PageScript | undefined
+
+/**
+ * Boot once per page. The hub calls the module's default export and a host that
+ * merely imports the module triggers the side effect too; running twice would
+ * open two channels and the panel would bounce between them.
+ */
 export function boot(): PageScript {
+  if (instance)
+    return instance
   const script = createAnnotatePageScript()
   const channel = createPageScriptChannel<AnnotateProtocol>({
     name: ANNOTATE_CHANNEL,
@@ -179,5 +188,6 @@ export function boot(): PageScript {
     events: {},
   })
   script.attachChannel(channel)
+  instance = script
   return script
 }
