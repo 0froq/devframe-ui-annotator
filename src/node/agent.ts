@@ -1,0 +1,75 @@
+import type { AgentHandle, DevframeAgentHost } from 'devframe'
+import { s } from 'devframe/utils/simple-schema'
+import type { Annotation } from '../shared/types.ts'
+import { DEFAULT_WAIT_SEC, MAX_WAIT_SEC } from '../shared/base-path.ts'
+import type { AnnotateRuntime } from './runtime.ts'
+import { annotationSchema } from './rpc/schemas.ts'
+
+export interface WaitArgs {
+  timeoutSec?: number
+  session?: string
+}
+
+/** Clamp a caller's budget into something every MCP client can live with. */
+export function clampTimeout(timeoutSec: number | undefined): number {
+  const requested = timeoutSec ?? DEFAULT_WAIT_SEC
+  if (!Number.isFinite(requested) || requested <= 0)
+    return DEFAULT_WAIT_SEC
+  return Math.min(requested, MAX_WAIT_SEC)
+}
+
+/**
+ * The agent surface: a pull tool, the blocking tool the whole design rests on,
+ * and one resource. Registered through `ctx.agent`, so any MCP client that
+ * reaches this devframe gets them with no extra wiring.
+ */
+export function registerAgentSurface(agent: DevframeAgentHost, runtime: AnnotateRuntime): AgentHandle[] {
+  const handles: AgentHandle[] = []
+
+  handles.push(agent.registerTool({
+    id: 'ui-annotator:list',
+    title: 'List DOM annotations',
+    description: 'List annotations the user pinned in the running app: comment, element selector, component, and status.',
+    safety: 'read',
+    tags: ['dom', 'ui'],
+    handler: () => ({ annotations: runtime.store.list() }),
+  }))
+
+  handles.push(agent.registerTool({
+    id: 'ui-annotator:wait',
+    title: 'Wait for a DOM annotation',
+    description: 'Wait for the user to pin an element and write a comment. Returns as soon as an annotation is created, or after timeoutSec with timedOut: true. Call this when asked to wait for UI feedback from the browser, and call it again after a timeout.',
+    safety: 'read',
+    tags: ['dom', 'ui', 'blocking'],
+    args: [s.object({
+      timeoutSec: s.optional(s.number()),
+      session: s.optional(s.string()),
+    })],
+    handler: async (args?: WaitArgs) => {
+      const result = await runtime.queue.wait({
+        timeoutSec: clampTimeout(args?.timeoutSec),
+        session: args?.session,
+      })
+      // A handed-over annotation is delivered by definition; the panel shows it.
+      const annotations: Annotation[] = []
+      for (const annotation of result.annotations) {
+        const updated = runtime.store.update(annotation.id, { status: 'delivered' })
+        annotations.push(updated ?? { ...annotation, status: 'delivered' })
+      }
+      await runtime.store.flush()
+      return { annotations, timedOut: result.timedOut }
+    },
+  }))
+
+  handles.push(agent.registerResource({
+    id: 'annotations',
+    name: 'DOM annotations',
+    description: 'Every annotation with comment, target, component, and status.',
+    read: () => ({ json: runtime.store.list() }),
+  }))
+
+  return handles
+}
+
+/** The schema the resource and the tools agree on. Exported for tests. */
+export { annotationSchema }
