@@ -22,17 +22,35 @@ export interface Picker {
   active: () => boolean
 }
 
+/** The deepest element at a point that is inside a child of `el`. */
+function descend(el: Element, x: number, y: number): Element {
+  let current = el
+  for (;;) {
+    const inner = Array.from(current.children).find((child) => {
+      const rect = child.getBoundingClientRect()
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    })
+    if (!inner)
+      return current
+    current = inner
+  }
+}
+
 /**
  * Default hit test. `elementsFromPoint` is the reliable one: it ignores the
- * overlay's `pointer-events: none` and the app's stacking, and its first entry
- * is the deepest element, which is what Alt asks for.
+ * overlay's `pointer-events: none` and the app's stacking, and it is ordered
+ * topmost first, so entry zero is the element actually under the pointer.
+ * `documentElement` and `body` are dropped: a pick of the page root has no
+ * useful selector and the overlay cannot ring it.
  */
 function hitTestDefault(doc: Document, x: number, y: number, deep: boolean): Element | null {
   const fromPoint = doc.elementsFromPoint?.(x, y)
-  if (fromPoint && fromPoint.length > 0)
-    return deep ? fromPoint[0]! : fromPoint[fromPoint.length - 1]!
-  const single = doc.elementFromPoint?.(x, y)
-  return single ?? null
+  const candidates = fromPoint?.filter(el => el !== doc.documentElement && el !== doc.body) ?? []
+  const target = candidates[0] ?? doc.elementFromPoint?.(x, y) ?? null
+  if (!target)
+    return null
+  // Alt drills into the child under the pointer instead of the wrapper it sits in.
+  return deep ? descend(target, x, y) : target
 }
 
 /**

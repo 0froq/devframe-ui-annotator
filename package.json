@@ -35,15 +35,19 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown && vite build --config src/app/vite.config.ts",
-    "build:pack": "tsdown",
+    "build": "tsdown && vite build --config src/client-script/vite.config.ts && vite build --config src/app/vite.config.ts",
+    "build:pack": "tsdown && vite build --config src/client-script/vite.config.ts",
     "build:app": "vite build --config src/app/vite.config.ts",
     "dev": "tsdown --watch",
     "lint": "vp lint",
     "fmt": "vp fmt",
     "typecheck": "tsc --noEmit",
     "test": "vp test",
-    "prepublishOnly": "vp run build"
+    "prepublishOnly": "vp run build",
+    "build:fixtures": "vite build --config playgrounds/react/vite.config.ts && vite build --config playgrounds/vue/vite.config.ts",
+    "play:react": "node playgrounds/server.mjs react",
+    "play:vue": "node playgrounds/server.mjs vue",
+    "build:client": "vite build --config src/client-script/vite.config.ts"
   },
   "peerDependencies": {
     "devframe": "^1.4.0"
@@ -52,9 +56,14 @@
     "@devframes/agentic": "^1.4.0",
     "@playwright/test": "^1.57.0",
     "@types/node": "^24.10.1",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitejs/plugin-vue": "^6.0.1",
     "devframe": "1.4.0",
+    "h3": "^2.0.8",
     "happy-dom": "^21.0.4",
+    "pathe": "^2.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.23.8",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",

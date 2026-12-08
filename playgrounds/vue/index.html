@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Vue fixture</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 0; }
+      #app { padding: 24px; }
+      .dock { position: fixed; right: 0; top: 0; width: 360px; height: 100vh; border: 0; border-left: 1px solid #ccc; }
+      button { font: inherit; padding: 8px 14px; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <iframe class="dock" title="UI Annotator panel" src="/__ui-annotator/"></iframe>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

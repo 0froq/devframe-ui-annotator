@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import type { PageScript } from '../src/client-script/index.ts'
+import type { PageScript } from '../src/client-script/page-script.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AnnotationTarget, PinSpec } from '../src/shared/types.ts'
 import type { Overlay } from '../src/client-script/overlay.ts'
 import type { Picker, PickerOptions } from '../src/client-script/picker.ts'
-import { createAnnotatePageScript } from '../src/client-script/index.ts'
+import { createAnnotatePageScript } from '../src/client-script/page-script.ts'
 
 interface Emitted {
   name: string

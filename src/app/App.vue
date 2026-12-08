@@ -77,13 +77,20 @@ function cancelComment(): void {
 async function togglePicking(): Promise<void> {
   if (!panel.value)
     return
-  if (picking.value) {
-    await panel.value.stopPick()
-    picking.value = false
-    return
+  const next = !picking.value
+  // Flip first: the channel call waits for the page script's handshake, and a
+  // button that does nothing for a second reads as broken.
+  picking.value = next
+  try {
+    if (next)
+      await panel.value.startPick()
+    else
+      await panel.value.stopPick()
   }
-  await panel.value.startPick()
-  picking.value = true
+  catch (cause) {
+    picking.value = !next
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
 }
 
 async function resolve(id: string): Promise<void> {

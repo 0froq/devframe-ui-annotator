@@ -5,6 +5,8 @@ import { connectPanelChannel } from 'devframe/in-page-channel'
 import { ANNOTATE_CHANNEL } from '../shared/protocol.ts'
 
 export interface PanelChannelApi {
+  /** Resolves once the page script answered the handshake. */
+  whenConnected: (timeoutMs?: number) => Promise<void>
   startPick: () => Promise<void>
   stopPick: () => Promise<void>
   setPins: (pins: PinSpec[]) => Promise<void>
@@ -32,13 +34,34 @@ export function connectPanel(): PanelChannelApi {
     },
   })
 
+  // A call made while the handshake is still in flight is buffered, but the
+  // first one after a page load can lose the race; waiting on the handshake
+  // makes "Start picking" mean picking, not "queued".
+  const ready = (timeoutMs = 5000): Promise<void> => channel.whenConnected(timeoutMs)
+
   return {
     channel,
-    startPick: () => channel.call('start-pick'),
-    stopPick: () => channel.call('stop-pick'),
-    setPins: pins => channel.call('set-pins', pins),
-    highlight: selector => channel.call('highlight', selector),
-    clearHighlight: () => channel.call('clear-highlight'),
+    whenConnected: ready,
+    startPick: async () => {
+      await ready()
+      await channel.call('start-pick')
+    },
+    stopPick: async () => {
+      await ready()
+      await channel.call('stop-pick')
+    },
+    setPins: async (pins) => {
+      await ready().catch(() => {})
+      await channel.call('set-pins', pins)
+    },
+    highlight: async (selector) => {
+      await ready()
+      await channel.call('highlight', selector)
+    },
+    clearHighlight: async () => {
+      await ready()
+      await channel.call('clear-highlight')
+    },
     onPicked: listener => channel.on('picked', listener),
     onPickCancelled: listener => channel.on('pick-cancelled', listener),
     onRouteChanged: listener => channel.on('route-changed', listener),

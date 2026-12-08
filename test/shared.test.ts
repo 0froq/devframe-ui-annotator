@@ -44,3 +44,4 @@ describe('channel protocol', () => {
     expect(new Set(events).size).toBe(3)
   })
 })
+
