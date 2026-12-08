@@ -1,12 +1,32 @@
-import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineDevframe } from 'devframe'
 import pkg from '../../package.json' with { type: 'json' }
 import { BASE_PATH, DEFAULT_ID } from '../shared/base-path.ts'
 import { setupAnnotate } from './setup.ts'
 import type { DeliverySink } from './sinks/types.ts'
+import type { SinkConfig } from './sinks/index.ts'
+import { resolveSinks } from './sinks/index.ts'
 
-/** Absolute path to the built panel SPA (written by `build:app`). */
-const clientAssets = fileURLToPath(new URL('../app/', import.meta.url))
+/**
+ * Absolute path to the built panel SPA (written by `build:app`).
+ *
+ * Resolved through this package's own `package.json` rather than off
+ * `import.meta.url`: the bundler may hoist this module into a shared chunk
+ * whose on-disk depth differs from the entry's, which would point at the repo
+ * root instead of `dist/app`.
+ */
+function resolveClientAssets(): string {
+  try {
+    const pkgJson = createRequire(import.meta.url).resolve(`${pkg.name}/package.json`)
+    return fileURLToPath(new URL('./dist/app/', pathToFileURL(pkgJson)))
+  }
+  catch {
+    return fileURLToPath(new URL('../../dist/app/', import.meta.url))
+  }
+}
+
+const clientAssets = resolveClientAssets()
 
 export interface AnnotateDevframeOptions {
   /** Override the devframe id, the mount path default and the CLI command. */
@@ -17,6 +37,10 @@ export interface AnnotateDevframeOptions {
   persistTo?: string
   /** Extra delivery targets beyond the blocking wait queue. */
   sinks?: DeliverySink[]
+  /** Configured sinks by id. `command` needs an explicit entry here. */
+  config?: SinkConfig
+  /** Max characters of `outerHTML` kept per target. Default 4000. */
+  maxHtmlChars?: number
 }
 
 /**
@@ -41,7 +65,10 @@ export function createAnnotateDevframe(options: AnnotateDevframeOptions = {}) {
       port: 9899,
     },
     async setup(ctx) {
-      await setupAnnotate(ctx, { persistTo: options.persistTo, sinks: options.sinks })
+      await setupAnnotate(ctx, {
+        persistTo: options.persistTo,
+        sinks: resolveSinks(options.config, options.sinks),
+      })
     },
   })
 }

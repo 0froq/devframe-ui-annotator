@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Annotation, AnnotationTarget } from '../src/shared/types.ts'
 import { DEFAULT_WAIT_SEC, MAX_WAIT_SEC } from '../src/shared/base-path.ts'
 import { createRuntime } from '../src/node/runtime.ts'
-import { clampTimeout, registerAgentSurface } from '../src/node/agent.ts'
+import { clampTimeout, readWaitArgs, registerAgentSurface } from '../src/node/agent.ts'
 
 const target: AnnotationTarget = {
   selector: '#go',
@@ -62,24 +62,26 @@ afterEach(() => {
 })
 
 describe('registrations', () => {
-  it('registers the two tools and one resource under the devframe id', () => {
+  it('registers the blocking tool and the resource under the devframe id', () => {
     const runtime = createRuntime()
     const agent = fakeAgent()
 
     registerAgentSurface(agent.host, runtime)
 
-    expect(agent.tools.map(tool => tool.id)).toEqual(['ui-annotator:list', 'ui-annotator:wait'])
-    expect(agent.tools.map(tool => tool.safety)).toEqual(['read', 'read'])
+    // `ui-annotator:list` comes from the RPC function's own `agent` metadata, so
+    // registering it here as well would duplicate the tool id.
+    expect(agent.tools.map(tool => tool.id)).toEqual(['ui-annotator:wait'])
+    expect(agent.tools.map(tool => tool.safety)).toEqual(['read'])
     expect(agent.resources.map(resource => resource.id)).toEqual(['annotations'])
   })
 
-  it('advertises both wait arguments as optional', () => {
+  it('advertises the wait arguments as one optional object', () => {
     const runtime = createRuntime()
     const agent = fakeAgent()
 
     registerAgentSurface(agent.host, runtime)
 
-    expect(agent.tools[1]!.args).toHaveLength(1)
+    expect(agent.tools[0]!.args).toHaveLength(1)
   })
 
   it('reads every annotation from the resource', () => {
@@ -97,9 +99,9 @@ describe('wait tool', () => {
     const runtime = createRuntime()
     const agent = fakeAgent()
     registerAgentSurface(agent.host, runtime)
-    const wait = agent.tools[1]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
+    const wait = agent.tools[0]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
 
-    const pendingResult = wait({ timeoutSec: 30 })
+    const pendingResult = wait({ arg0: { timeoutSec: 30 } })
     // The real path: stored first, then offered to the queue.
     const stored = runtime.store.add({ comment: 'move this', target, route: '/', url: 'http://localhost/' })
     runtime.queue.push(stored)
@@ -115,9 +117,9 @@ describe('wait tool', () => {
     const runtime = createRuntime()
     const agent = fakeAgent()
     registerAgentSurface(agent.host, runtime)
-    const wait = agent.tools[1]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
+    const wait = agent.tools[0]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
 
-    const pendingResult = wait({ timeoutSec: 2 })
+    const pendingResult = wait({ arg0: { timeoutSec: 2 } })
     await vi.advanceTimersByTimeAsync(2000)
 
     await expect(pendingResult).resolves.toEqual({ annotations: [], timedOut: true })
@@ -128,9 +130,20 @@ describe('wait tool', () => {
     const agent = fakeAgent()
     registerAgentSurface(agent.host, runtime)
     runtime.queue.push(annotationBut())
-    const wait = agent.tools[1]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
+    const wait = agent.tools[0]!.handler as (args?: unknown) => Promise<{ annotations: Annotation[], timedOut: boolean }>
 
-    await expect(wait({ timeoutSec: 30 })).resolves.toMatchObject({ timedOut: false })
+    await expect(wait({ arg0: { timeoutSec: 30 } })).resolves.toMatchObject({ timedOut: false })
+  })
+})
+
+describe('readWaitArgs', () => {
+  it('unwraps the positional wrapper an MCP client sends', () => {
+    expect(readWaitArgs({ arg0: { timeoutSec: 5, session: 'pi' } })).toEqual({ timeoutSec: 5, session: 'pi' })
+  })
+
+  it('accepts a bare object and nothing at all', () => {
+    expect(readWaitArgs({ timeoutSec: 3 })).toEqual({ timeoutSec: 3 })
+    expect(readWaitArgs(undefined)).toEqual({})
   })
 })
 

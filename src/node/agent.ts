@@ -10,6 +10,24 @@ export interface WaitArgs {
   session?: string
 }
 
+/**
+ * What an MCP client actually sends. `args` on a tool is descriptive: the
+ * handler gets the caller's arguments object as-is, and a single positional
+ * schema arrives wrapped in `arg0`.
+ */
+export interface WaitToolInput {
+  arg0?: WaitArgs
+}
+
+/** Accept both shapes: the positional wrapper an MCP client sends, and a bare object. */
+export function readWaitArgs(input?: WaitToolInput | WaitArgs): WaitArgs {
+  if (!input)
+    return {}
+  if ('arg0' in input && input.arg0 !== null && typeof input.arg0 === 'object')
+    return input.arg0
+  return input as WaitArgs
+}
+
 /** Clamp a caller's budget into something every MCP client can live with. */
 export function clampTimeout(timeoutSec: number | undefined): number {
   const requested = timeoutSec ?? DEFAULT_WAIT_SEC
@@ -26,14 +44,8 @@ export function clampTimeout(timeoutSec: number | undefined): number {
 export function registerAgentSurface(agent: DevframeAgentHost, runtime: AnnotateRuntime): AgentHandle[] {
   const handles: AgentHandle[] = []
 
-  handles.push(agent.registerTool({
-    id: 'ui-annotator:list',
-    title: 'List DOM annotations',
-    description: 'List annotations the user pinned in the running app: comment, element selector, component, and status.',
-    safety: 'read',
-    tags: ['dom', 'ui'],
-    handler: () => ({ annotations: runtime.store.list() }),
-  }))
+  // `ui-annotator:list` is not registered here: the RPC function carries its own
+  // `agent` metadata, and registering both makes the same tool id appear twice.
 
   handles.push(agent.registerTool({
     id: 'ui-annotator:wait',
@@ -45,10 +57,11 @@ export function registerAgentSurface(agent: DevframeAgentHost, runtime: Annotate
       timeoutSec: s.optional(s.number()),
       session: s.optional(s.string()),
     })],
-    handler: async (args?: WaitArgs) => {
+    handler: async (input?: WaitToolInput | WaitArgs) => {
+      const args = readWaitArgs(input)
       const result = await runtime.queue.wait({
-        timeoutSec: clampTimeout(args?.timeoutSec),
-        session: args?.session,
+        timeoutSec: clampTimeout(args.timeoutSec),
+        session: args.session,
       })
       // A handed-over annotation is delivered by definition; the panel shows it.
       const annotations: Annotation[] = []
