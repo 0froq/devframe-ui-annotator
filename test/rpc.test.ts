@@ -113,6 +113,19 @@ describe('update and remove', () => {
   })
 })
 
+describe('waiters', () => {
+  it('lists who is holding a wait right now', async () => {
+    const { runtime, map } = handlers()
+    const waiting = runtime.queue.wait({ timeoutSec: 60, session: 'pi@web' })
+
+    const listed = await map.waiters!() as { waiters: { session?: string }[] }
+
+    expect(listed.waiters.map(waiter => waiter.session)).toEqual(['pi@web'])
+    runtime.queue.close()
+    await waiting
+  })
+})
+
 describe('deliver', () => {
   it('re-runs the sinks and stores the result', async () => {
     const deliver = vi.fn(() => Promise.resolve())

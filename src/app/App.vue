@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Annotation, AnnotationTarget } from '../shared/types.ts'
-import { computed, onMounted, ref, watchEffect } from 'vue'
-import { connectApi, type PanelApi } from './api.ts'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { connectApi, type PanelApi, type WaiterInfo } from './api.ts'
 import { connectPanel, type PanelChannelApi } from './channel.ts'
 
 const api = ref<PanelApi>()
@@ -12,6 +12,10 @@ const comment = ref('')
 const picking = ref(false)
 const error = ref<string>()
 const busy = ref(false)
+const route = ref(window.location.pathname)
+const waiters = ref<WaiterInfo[]>([])
+const recipient = ref<string>('')
+let poll: ReturnType<typeof setInterval> | undefined
 
 const connectionLabel = computed(() => {
   if (error.value)
@@ -22,6 +26,25 @@ const connectionLabel = computed(() => {
 })
 
 const openCount = computed(() => annotations.value.filter(item => item.status !== 'resolved').length)
+
+/** Pins belong to the page they were picked on; another route's pins would float. */
+const visible = computed(() => annotations.value.filter(item => item.route === route.value))
+
+const recipientOptions = computed(() => {
+  const labels = waiters.value
+    .map(waiter => waiter.session)
+    .filter((label): label is string => !!label)
+  return [...new Set(labels)]
+})
+
+async function refreshWaiters(): Promise<void> {
+  try {
+    waiters.value = await api.value?.waiters() ?? []
+  }
+  catch {
+    waiters.value = []
+  }
+}
 
 function attach(): void {
   const target = pendingTarget.value
@@ -34,7 +57,9 @@ function attach(): void {
     target,
     route: window.location.pathname,
     url: window.location.href,
+    ...recipient.value ? { targetSession: recipient.value } : {},
   }).then(() => {
+    void refreshWaiters()
     pendingTarget.value = undefined
     comment.value = ''
   }).catch((cause: unknown) => {
@@ -83,21 +108,34 @@ onMounted(async () => {
   panel.value.onPickCancelled(() => {
     picking.value = false
   })
+  panel.value.onRouteChanged((next) => {
+    route.value = next
+  })
 
   try {
     api.value = await connectApi()
     annotations.value = api.value.current()
+    route.value = window.location.pathname
     api.value.subscribe(() => {
       annotations.value = api.value?.current() ?? []
     })
+    await refreshWaiters()
+    poll = setInterval(() => {
+      void refreshWaiters()
+    }, 3000)
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
 })
 
+onUnmounted(() => {
+  if (poll)
+    clearInterval(poll)
+})
+
 watchEffect(() => {
-  const pins = annotations.value
+  const pins = visible.value
     .filter(item => item.status !== 'resolved')
     .map((item, index) => ({ id: item.id, selector: item.target.selector, number: index + 1 }))
   void panel.value?.setPins(pins)
@@ -111,12 +149,22 @@ watchEffect(() => {
         {{ picking ? 'Stop picking' : 'Start picking' }}
       </button>
       <span class="count">{{ openCount }} open</span>
+      <span class="waiters" :title="waiters.length > 0 ? 'A waiting agent will receive the next annotation' : 'No agent is waiting right now'">
+        {{ waiters.length > 0 ? `${waiters.length} waiting` : 'nobody waiting' }}
+      </span>
       <span class="status" :class="{ bad: !!error }">{{ connectionLabel }}</span>
     </header>
 
     <form v-if="pendingTarget" class="compose" @submit.prevent="attach">
       <p class="where">{{ pendingTarget.description }}</p>
       <textarea v-model="comment" rows="3" placeholder="What is wrong with this element?" />
+      <label v-if="recipientOptions.length > 1" class="who">
+        Send to
+        <select v-model="recipient">
+          <option value="">first waiting agent</option>
+          <option v-for="option in recipientOptions" :key="option" :value="option">{{ option }}</option>
+        </select>
+      </label>
       <div class="row">
         <button type="button" class="ghost" @click="cancelComment">Cancel</button>
         <button type="submit" :disabled="busy || !comment.trim()">Attach</button>
@@ -124,12 +172,14 @@ watchEffect(() => {
     </form>
 
     <ul class="list">
-      <li v-for="item in annotations" :key="item.id" :class="item.status">
+      <li v-for="item in annotations" :key="item.id" :class="[item.status, { other: item.route !== route }]">
         <button class="reveal" @click="reveal(item)">
           <span class="num">{{ item.status === 'resolved' ? '✓' : annotations.indexOf(item) + 1 }}</span>
           <span class="text">{{ item.comment }}</span>
           <code class="target">{{ item.target.description }}</code>
         </button>
+        <code v-if="item.route !== route" class="route">{{ item.route }}</code>
+        <span v-if="item.targetSession" class="who-label">→ {{ item.targetSession }}</span>
         <span v-if="item.delivery?.some(result => !result.ok)" class="warn">sink failed</span>
         <button v-if="item.status !== 'resolved'" class="ghost" @click="resolve(item.id)">Resolve</button>
         <button class="ghost" @click="remove(item.id)">Delete</button>
@@ -165,5 +215,10 @@ button { font: inherit; cursor: pointer; }
 .text { flex: 1; }
 .target { color: #6f7684; font-size: 11px; }
 .warn { color: #ffb020; font-size: 11px; }
+.waiters { color: #4dd4ac; font-size: 11px; }
+.who { display: flex; gap: 6px; align-items: center; color: #9aa0ad; font-size: 12px; }
+.who select { font: inherit; background: #1b1e25; color: inherit; border: 1px solid #333845; border-radius: 6px; padding: 2px 6px; }
+.list li.other { opacity: .5; }
+.route, .who-label { color: #6f7684; font-size: 11px; }
 .empty { padding: 20px 12px; color: #6f7684; }
 </style>

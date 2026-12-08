@@ -11,6 +11,11 @@ export interface NewAnnotation {
   targetSession?: string
 }
 
+export interface WaiterInfo {
+  session?: string
+  since: number
+}
+
 export interface PanelApi {
   client: DevframeRpcClient
   /** Latest snapshot the server pushed. */
@@ -20,6 +25,7 @@ export interface PanelApi {
   add: (input: NewAnnotation) => Promise<Annotation>
   update: (id: string, patch: { comment?: string, status?: AnnotationStatus }) => Promise<Annotation | null>
   remove: (id: string) => Promise<boolean>
+  waiters: () => Promise<WaiterInfo[]>
   status: () => DevframeRpcClient['status']
 }
 
@@ -56,6 +62,10 @@ export async function connectApi(options: { baseURL?: string } = {}): Promise<Pa
     remove: async (id) => {
       const result = await call<{ removed: boolean }>('remove', { id })
       return result.removed
+    },
+    waiters: async () => {
+      const result = await call<{ waiters: WaiterInfo[] }>('waiters')
+      return result.waiters
     },
     status: () => client.status,
   }

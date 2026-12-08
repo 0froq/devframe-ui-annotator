@@ -5,6 +5,7 @@ import { deliverAnnotation } from './functions/deliver.ts'
 import { listAnnotations } from './functions/list.ts'
 import { removeAnnotation } from './functions/remove.ts'
 import { updateAnnotation } from './functions/update.ts'
+import { listWaiters } from './functions/waiters.ts'
 
 /** RPC namespace every id is registered under: `<namespace>:<fn>`. */
 export { RPC_NAMESPACE }
@@ -15,6 +16,7 @@ export function buildServerFunctions(runtime: AnnotateRuntime) {
     listAnnotations(runtime),
     addAnnotation(runtime),
     updateAnnotation(runtime),
+    listWaiters(runtime),
     removeAnnotation(runtime),
     deliverAnnotation(runtime),
   ]
