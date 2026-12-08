@@ -16,6 +16,9 @@ const config: UserConfig = {
     vue(),
     viteDevframeHub({
       devframes: [createAnnotateDevframe()],
+      // Local sandbox only: the hub otherwise opens on its OTP gate.
+      auth: false,
+      quiet: true,
     }),
   ],
 }

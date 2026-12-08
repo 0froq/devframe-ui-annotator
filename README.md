@@ -24,23 +24,33 @@ pnpm add -D devframe-ui-annotator @devframes/agentic
 
 `@devframes/agentic` is what serves the MCP endpoint; devframe keeps it optional. Without it the devframe still runs, but the agent tools are not reachable.
 
-## Use it in a Vite app
+## Mount it as a devframe
+
+The package exports one `DevframeDefinition`. It declares a dock, its page
+script (`dock.clientScript`) and its panel assets, so any devframe host mounts it
+with no extra glue:
 
 ```ts
-// vite.config.ts
-import { devframe } from '@devframes/vite'
+// vite.config.ts — a plain Vite app, through the hub plugin
+import { viteDevframeHub } from '@devframes/vite/hub'
 import { createAnnotateDevframe } from 'devframe-ui-annotator'
 
 export default defineConfig({
   plugins: [
-    devframe({
-      devframes: [createAnnotateDevframe()],
-    }),
+    viteDevframeHub({ devframes: [createAnnotateDevframe()], auth: false }),
   ],
 })
 ```
 
-Then open the dock and press **Start picking**.
+The hub serves the dock at `/__devframes/ui-annotator/` and imports the page
+script into your app's page. Vite DevTools' kit plugin
+(`createPluginFromDevframe(createAnnotateDevframe())`) mounts the same definition
+with the same result.
+
+See [TESTING.md](TESTING.md) for what that looks like today, including the one
+gap: a hub page and your app page are different documents, so the in-page channel
+only pairs them when both live in one document (the fixtures) or when the host
+owns both frames (Vite DevTools).
 
 ## Use it standalone
 

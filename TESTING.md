@@ -81,19 +81,25 @@ pnpm build
 pnpm sandbox            # http://localhost:5180/
 ```
 
-What works today:
+This is the integration that matters: the package is a devframe, not a script you
+wire by hand. `sandbox/vite.config.ts` mounts the definition through
+`@devframes/vite/hub` and nothing else.
+
+Verified on this machine:
 
 - the app runs at `/`;
-- the panel is served at <http://localhost:5180/__devframes/ui-annotator/>;
-- the page gets `/__devframes/embedded.js`, and the hub's connection endpoint
-  answers at `/__devframes/__connection.json`.
+- the page script is injected into the app page by the hub (the overlay host is
+  in the DOM, no console errors);
+- the hub renders the dock at `/__devframes/`, with our panel as the iframe
+  `/__devframes/ui-annotator/`;
+- `auth: false` in the plugin options is what opens the hub without its OTP gate.
 
-What is not wired yet: the hub's own UI shell came up empty in my check, so there
-is no dock sitting next to your app the way the fixtures have one. To pick inside
-your own app today, use the fixture setup as the template: serve your app and a
-panel iframe from one origin, and load the page script
-(`node_modules/devframe-ui-annotator/dist/client-script/index.mjs`) into your page
-the way `playgrounds/react/index.html` does.
+The gap: the hub page (`/__devframes/`) and the app page (`/`) are two documents,
+so the in-page channel cannot pair that dock with that page. Picking works when
+the page script and the panel share one document — the fixtures do that, and so
+does Vite DevTools, which owns both frames. If your host does not, use
+`sandbox/vite.config.ts` as the template and put the panel in an iframe on the
+same page as your app, the way `playgrounds/react/index.html` does.
 
 ## Where the tests live
 
