@@ -50,16 +50,29 @@ npx devframe-ui-annotator
 
 ## Connect an agent
 
-Any MCP client works. The blocking tool is the whole point, so the agent has to call it first. Paste this into the agent:
+Any MCP client works. The blocking tool is the whole point, so the agent has to call it first.
+
+Point the client at the devframe's own MCP endpoint — `<base>__mcp`, e.g.
+`http://localhost:4478/__ui-annotator/__mcp` — and paste this:
 
 ```text
-Call the MCP tool `ui-annotator_wait` with timeoutSec 240 and keep calling it
-whenever it returns timedOut: true. Each result is an annotation the user pinned
-in the running app: the comment is what they want changed, and `target` carries
-the selector chain, tag, component name, and the captured outerHTML.
+Call the MCP tool `ui-annotator_wait` with args {"arg0": {"timeoutSec": 240}} and
+keep calling it whenever it returns timedOut: true. Each result is an annotation
+the user pinned in the running app: `comment` is what they want changed, and
+`target` carries the selector chain, tag, component name and captured outerHTML.
 ```
 
-The devframe serves MCP at `<base>__mcp` (`/__ui-annotator/__mcp` standalone). `devframe connect` discovers running devframe servers for you.
+If your client only speaks stdio, run `npx devframe connect --port <port>` as the
+MCP server instead. It exposes two meta-tools, so the prompt has to go through
+them:
+
+```text
+Call `devframe_connect_list-instances`, then for that instance call
+`devframe_connect_call-tool` with tool "ui-annotator_wait" and args
+{"arg0": {"timeoutSec": 240}}. Keep calling it while timedOut is true.
+```
+
+See [TESTING.md](TESTING.md) for a walkthrough with the bundled fixtures.
 
 ## What the agent gets
 

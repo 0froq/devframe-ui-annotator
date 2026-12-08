@@ -47,13 +47,17 @@
     "build:fixtures": "vite build --config playgrounds/react/vite.config.ts && vite build --config playgrounds/vue/vite.config.ts",
     "play:react": "node playgrounds/server.mjs react",
     "play:vue": "node playgrounds/server.mjs vue",
-    "build:client": "vite build --config src/client-script/vite.config.ts"
+    "build:client": "vite build --config src/client-script/vite.config.ts",
+    "sandbox": "vite --config sandbox/vite.config.ts"
   },
   "peerDependencies": {
     "devframe": "^1.4.0"
   },
   "devDependencies": {
     "@devframes/agentic": "^1.4.0",
+    "@devframes/hub": "^1.4.0",
+    "@devframes/hub-ui": "^1.4.0",
+    "@devframes/vite": "^1.4.0",
     "@playwright/test": "^1.57.0",
     "@types/node": "^24.10.1",
     "@vitejs/plugin-react": "^6.3.1",
