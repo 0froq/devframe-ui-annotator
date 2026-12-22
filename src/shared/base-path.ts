@@ -10,6 +10,13 @@ export const RPC_NAMESPACE = DEFAULT_ID
 /** Shared-state key the panel mirrors, `<namespace>:<key>`. */
 export const ANNOTATIONS_STATE_KEY = `${DEFAULT_ID}:annotations`
 
+/**
+ * Key the page script writes its kept notes to, so the panel (a sibling
+ * document on the same origin) can list them. The in-page channel cannot pair
+ * those two documents on a host that serves the app and the panel separately.
+ */
+export const PAGE_NOTES_KEY = `${DEFAULT_ID}:page-notes`
+
 /** Mount path a host serves the panel under. */
 export const BASE_PATH = '/__ui-annotator/'
 

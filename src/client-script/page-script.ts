@@ -4,6 +4,8 @@ import type { AnnotationTarget, PinSpec } from '../shared/types.ts'
 import { ANNOTATE_CHANNEL } from '../shared/protocol.ts'
 import { DEFAULT_MAX_HTML_CHARS } from '../shared/base-path.ts'
 import { resolveComponent } from './component.ts'
+import { createAnnotateUi, type AnnotateUi } from './annotate-ui.ts'
+import { writeNotes } from './clipboard-text.ts'
 import { createOverlay, type Overlay } from './overlay.ts'
 import { createPicker, type Picker, type PickerOptions } from './picker.ts'
 
@@ -27,6 +29,10 @@ export interface PageScriptOptions {
   pickerFactory?: (options: PickerOptions) => Picker
   /** Characters of `outerHTML` kept per target. */
   maxHtmlChars?: number
+  /** The on-page annotation surface. One is created when omitted. */
+  ui?: AnnotateUi
+  /** Called with how many notes are kept, so a host dock can badge itself. */
+  onDraftsChange?: (count: number) => void
 }
 
 export interface PageScript {
@@ -37,6 +43,16 @@ export interface PageScript {
   highlight: (selector: string) => void
   clearHighlight: () => void
   attachChannel: (channel: ChannelEmitter) => void
+  /** Turn annotation mode on. Notes are written on the page, then copied. */
+  startAnnotating: () => void
+  /** Turn it off. Notes already kept stay until the page reloads. */
+  stopAnnotating: () => void
+  /** Copy every kept note, then drop them. */
+  copyAll: () => Promise<void>
+  /** Keep the note in the open box. */
+  keep: () => void
+  /** Copy the note in the open box. */
+  copyCurrent: () => void
   overlay: Overlay
   picker: Picker
   dispose: () => void
@@ -68,6 +84,18 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
   let channel: ChannelEmitter | undefined = options.channel
   let lastRoute = doc.location?.pathname ?? '/'
 
+  const ui = options.ui ?? createAnnotateUi({
+    doc,
+    copy: drafts => writeNotes(doc, drafts, doc.location?.pathname ?? '/'),
+    onComposer: () => {},
+    onBadge: () => {},
+    onDraftsChange: (count) => {
+      options.onDraftsChange?.(count)
+      const view = doc.defaultView as (Window & { __uiAnnotator?: { onCount?: (count: number) => void } }) | null
+      view?.__uiAnnotator?.onCount?.(count)
+    },
+  })
+
   const makePicker = options.pickerFactory ?? createPicker
   const picker = makePicker({
     doc,
@@ -92,6 +120,16 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
       pathname: doc.location?.pathname ?? '/',
       href: doc.location?.href ?? '',
     }
+  }
+
+  function startAnnotating(): void {
+    announce(doc, 'Annotating. Click an element, write a note, then copy it.')
+    ui.start()
+  }
+
+  function stopAnnotating(): void {
+    announce(doc, '')
+    ui.stop()
   }
 
   function startPick(): void {
@@ -149,6 +187,7 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
 
   function dispose(): void {
     picker.stop()
+    ui.destroy()
     overlay.destroy()
     doc.defaultView?.removeEventListener('popstate', notifyRoute)
     if (originalPush && doc.defaultView?.history)
@@ -157,7 +196,7 @@ export function createAnnotatePageScript(options: PageScriptOptions = {}): PageS
       doc.defaultView.history.replaceState = originalReplace
   }
 
-  return { location, startPick, stopPick, setPins, highlight, clearHighlight, attachChannel, overlay, picker, dispose }
+  return { location, startAnnotating, stopAnnotating, copyAll: () => ui.copyAll(), keep: () => ui.keep(), copyCurrent: () => ui.copyCurrent(), startPick, stopPick, setPins, highlight, clearHighlight, attachChannel, overlay, picker, dispose }
 }
 
 /**
@@ -178,6 +217,8 @@ export function boot(): PageScript {
   const channel = createPageScriptChannel<AnnotateProtocol>({
     name: ANNOTATE_CHANNEL,
     functions: {
+      'start-annotating': { type: 'action', handler: () => script.startAnnotating() },
+      'stop-annotating': { type: 'action', handler: () => script.stopAnnotating() },
       'start-pick': { type: 'action', handler: () => script.startPick() },
       'stop-pick': { type: 'action', handler: () => script.stopPick() },
       'set-pins': { type: 'action', jsonSerializable: true, handler: pins => script.setPins(pins) },
@@ -189,5 +230,10 @@ export function boot(): PageScript {
   })
   script.attachChannel(channel)
   instance = script
+  // The sandbox button, and any host without the hub dock, reaches the page
+  // script through this. The hub dock uses the channel instead.
+  const view = document.defaultView as (Window & { __uiAnnotator?: { start: () => void, stop: () => void, copyAll: () => Promise<void>, onCount?: (count: number) => void } }) | null
+  if (view)
+    view.__uiAnnotator = { ...view.__uiAnnotator, start: () => script.startAnnotating(), stop: () => script.stopAnnotating(), copyAll: () => script.copyAll() }
   return script
 }

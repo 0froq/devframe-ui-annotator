@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Annotation, AnnotationTarget } from '../shared/types.ts'
+import { PAGE_NOTES_KEY } from '../shared/base-path.ts'
 import ActionButton from '@antfu/design/components/Action/ActionButton.vue'
 import DisplayBadge from '@antfu/design/components/Display/DisplayBadge.vue'
 import FeedbackEmptyState from '@antfu/design/components/Feedback/FeedbackEmptyState.vue'
@@ -20,9 +21,16 @@ const busy = ref(false)
 const route = ref('')
 const waiters = ref<WaiterInfo[]>([])
 const recipient = ref<string>('')
+interface PageNote { id: string, comment: string, number: number, selector?: string, description?: string }
+interface ListedNote { id: string, comment: string, description: string, selector?: string, status?: string, failed?: boolean }
+const pageNotes = ref<PageNote[]>([])
 let poll: ReturnType<typeof setInterval> | undefined
 
 const connectionLabel = computed(() => {
+  // A host that only serves the page script has no store. The notes on the page
+  // are still listed, so a connection error there is noise.
+  if (pageNotes.value.length > 0)
+    return ''
   if (error.value)
     return error.value
   if (!api.value)
@@ -30,10 +38,41 @@ const connectionLabel = computed(() => {
   return api.value.status() === 'connected' ? '' : api.value.status()
 })
 
-const openCount = computed(() => annotations.value.filter(item => item.status !== 'resolved').length)
+/**
+ * Every note, in the order it was made. There is no route filter: the panel is
+ * its own document, so it cannot read the app page's path, and filtering by its
+ * own path hid every note.
+ */
+const visible = computed(() => annotations.value.filter(item => item.status !== 'resolved'))
 
-/** Pins belong to the page they were picked on. Another route's pins would float. */
-const visible = computed(() => annotations.value.filter(item => item.route === route.value))
+/** What the page kept, then what an agent already received. */
+const listed = computed<ListedNote[]>(() => {
+  if (pageNotes.value.length > 0) {
+    return pageNotes.value
+      .filter((note): note is PageNote => !!note)
+      .map(note => ({ id: note.id, comment: note.comment, description: note.description ?? '', selector: note.selector }))
+  }
+  return visible.value
+    .filter(item => !!item)
+    .map(item => ({
+      id: item.id,
+      comment: item.comment,
+      description: item.target?.description ?? '',
+      selector: item.target?.selector,
+      status: item.status,
+      failed: item.delivery?.some(result => !result.ok),
+    }))
+})
+
+function readPageNotes(): void {
+  try {
+    const raw = window.localStorage.getItem(PAGE_NOTES_KEY)
+    pageNotes.value = raw ? JSON.parse(raw) as PageNote[] : []
+  }
+  catch {
+    pageNotes.value = []
+  }
+}
 
 const recipientOptions = computed(() => {
   const labels = waiters.value
@@ -82,25 +121,6 @@ function cancelComment(): void {
   comment.value = ''
 }
 
-async function togglePicking(): Promise<void> {
-  if (!panel.value)
-    return
-  const next = !picking.value
-  // Flip first. The channel call waits for the page script's handshake, and a
-  // button that does nothing for a second reads as broken.
-  picking.value = next
-  try {
-    if (next)
-      await panel.value.startPick()
-    else
-      await panel.value.stopPick()
-  }
-  catch (cause) {
-    picking.value = !next
-    error.value = cause instanceof Error ? cause.message : String(cause)
-  }
-}
-
 async function resolve(id: string): Promise<void> {
   await api.value?.update(id, { status: 'resolved' })
 }
@@ -109,28 +129,41 @@ async function remove(id: string): Promise<void> {
   await api.value?.remove(id)
 }
 
-async function reveal(annotation: Annotation): Promise<void> {
-  await panel.value?.highlight(annotation.target.selector)
+async function reveal(note: ListedNote): Promise<void> {
+  if (note.selector)
+    await panel.value?.highlight(note.selector)
 }
 
 onMounted(async () => {
-  panel.value = connectPanel()
-  panel.value.onPicked((target) => {
-    pendingTarget.value = target
-    picking.value = false
-    comment.value = ''
-  })
-  panel.value.onPickCancelled(() => {
-    picking.value = false
-  })
-  panel.value.onRouteChanged((next) => {
-    route.value = next
-  })
+  // First, before anything that can throw. A host without the devframe (Nuxt)
+  // has no channel and no store, and the notes on the page still have to list.
+  readPageNotes()
+  window.addEventListener('storage', readPageNotes)
+  const notesTimer = setInterval(readPageNotes, 1000)
+  onUnmounted(() => clearInterval(notesTimer))
+
+  try {
+    panel.value = connectPanel()
+    panel.value.onPicked((target) => {
+      pendingTarget.value = target
+      picking.value = false
+      comment.value = ''
+    })
+    panel.value.onPickCancelled(() => {
+      picking.value = false
+    })
+    panel.value.onRouteChanged((next) => {
+      route.value = next
+    })
+  }
+  catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
 
   try {
     api.value = await connectApi()
     annotations.value = api.value.current()
-    route.value = await panel.value.location().then(where => where.pathname).catch(() => window.location.pathname)
+    route.value = await panel.value?.location().then(where => where.pathname).catch(() => window.location.pathname) ?? route.value
     api.value.subscribe(() => {
       annotations.value = api.value?.current() ?? []
     })
@@ -145,13 +178,16 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('storage', readPageNotes)
   if (poll)
     clearInterval(poll)
+  if (picking.value)
+    void panel.value?.stopPick()
 })
 
 watchEffect(() => {
   const pins = visible.value
-    .filter(item => item.status !== 'resolved')
+    .filter(item => item.target?.selector)
     .map((item, index) => ({ id: item.id, selector: item.target.selector, number: index + 1 }))
   void panel.value?.setPins(pins)
 })
@@ -164,7 +200,10 @@ watchEffect(() => {
         <span class="i-ph-crosshair-duotone text-base color-active" />
         <span>Annotator</span>
       </span>
-      <span class="truncate op-fade text-xs select-none">{{ openCount }} open</span>
+      <span class="truncate op-fade text-xs select-none">{{ listed.length }} open</span>
+      <span class="truncate op-fade text-xs select-none" title="notes kept on the page · annotations the store has">
+        page {{ pageNotes.length }} · store {{ visible.length }}
+      </span>
 
       <template #end>
         <span
@@ -176,14 +215,6 @@ watchEffect(() => {
         <span v-if="connectionLabel" class="text-xs text-error truncate max-w-32" :title="connectionLabel">
           {{ connectionLabel }}
         </span>
-        <ActionButton
-          :variant="picking ? 'primary' : 'action'"
-          size="sm"
-          icon="i-ph:crosshair-duotone"
-          @click="togglePicking"
-        >
-          {{ picking ? 'Stop' : 'Pick' }}
-        </ActionButton>
       </template>
     </LayoutToolbar>
 
@@ -211,12 +242,11 @@ watchEffect(() => {
       </div>
     </form>
 
-    <ul v-if="annotations.length > 0" class="m-0 p-0 list-none overflow-auto">
+    <ul v-if="listed.length > 0" class="m-0 p-0 list-none overflow-auto">
       <li
-        v-for="(item, index) in annotations"
+        v-for="(item, index) in listed"
         :key="item.id"
         class="px-3 py-2 border-b border-base flex items-start gap-2"
-        :class="{ 'op50': item.status === 'resolved' || item.route !== route }"
       >
         <button class="flex-1 min-w-0 flex items-start gap-2 text-left bg-transparent border-0 p-0 color-base cursor-pointer" @click="reveal(item)">
           <span class="font-mono text-xs tabular-nums color-active shrink-0 w-4 text-right">
@@ -225,19 +255,18 @@ watchEffect(() => {
           <span class="flex flex-col gap-0.5 min-w-0">
             <span class="truncate">{{ item.comment }}</span>
             <span class="flex items-center gap-1.5 min-w-0">
-              <code class="font-mono text-xs op-fade truncate">{{ item.target.description }}</code>
-              <code v-if="item.route !== route" class="font-mono text-xs op-mute truncate">{{ item.route }}</code>
+              <code class="font-mono text-xs op-fade truncate">{{ item.description }}</code>
             </span>
           </span>
         </button>
         <DisplayBadge
-          v-if="item.delivery?.some(result => !result.ok)"
+          v-if="item.failed"
           text="sink failed"
           color="amber"
           class="shrink-0"
         />
         <span v-if="item.targetSession" class="text-xs op-fade shrink-0">{{ item.targetSession }}</span>
-        <ActionButton v-if="item.status !== 'resolved'" variant="text" size="sm" @click="resolve(item.id)">
+        <ActionButton variant="text" size="sm" @click="resolve(item.id)">
           Resolve
         </ActionButton>
         <ActionButton variant="text" size="sm" @click="remove(item.id)">
@@ -250,10 +279,10 @@ watchEffect(() => {
       v-else
       class="flex-1"
       icon="i-ph:crosshair-duotone"
-      title="Nothing pinned yet"
+      title="No notes sent yet"
     >
       <template #hint>
-        Press Pick, then click an element in the app.
+        Notes you keep stay on the page, numbered. Attach one here to hand it to an agent.
       </template>
     </FeedbackEmptyState>
   </main>

@@ -13,6 +13,10 @@ export { ANNOTATE_CHANNEL } from './base-path.ts'
 export interface AnnotateProtocol extends InPageChannelProtocol {
   functions: {
     pageScript: {
+      /** Enter annotation mode: click elements, write notes, send them together. */
+      'start-annotating': () => void
+      /** Leave annotation mode without sending. */
+      'stop-annotating': () => void
       /** Enter pick mode. */
       'start-pick': () => void
       /** Leave pick mode. */

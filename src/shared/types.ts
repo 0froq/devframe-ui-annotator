@@ -29,6 +29,8 @@ export interface AnnotationTarget {
   /** Trimmed `outerHTML`, capped at `maxHtmlChars`. */
   outerHTML: string
   component?: ComponentInfo
+  /** Png of the area, when the note was dragged rather than clicked. */
+  image?: Blob
 }
 
 /** Outcome of one delivery sink for one annotation. Sinks never fail an add. */

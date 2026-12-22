@@ -77,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   while (open.length > 0)
     open.pop()!.dispose()
+  document.body.replaceChildren()
 })
 
 describe('channel wiring', () => {
@@ -131,7 +132,7 @@ describe('channel wiring', () => {
 
   it('reports a route change once per navigation', () => {
     const channel = makeChannel()
-    const script = pageScript({ channel, overlay: makeOverlay(), pickerFactory: makePickerFactory().factory })
+    pageScript({ channel, overlay: makeOverlay(), pickerFactory: makePickerFactory().factory })
 
     window.history.pushState({}, '', '/second')
     window.history.pushState({}, '', '/second')
@@ -148,5 +149,28 @@ describe('channel wiring', () => {
     picker.state.options!.onHover!(el)
 
     expect(overlay.calls).toContain('showHover')
+  })
+
+  it('picks elements itself when the page has no Vue inspect', async () => {
+    const starts: Array<{ pick?: boolean } | undefined> = []
+    pageScript({
+      overlay: makeOverlay(),
+      pickerFactory: makePickerFactory().factory,
+      ui: {
+        start: mode => starts.push(mode),
+        compose: () => {},
+        stop: () => {},
+        active: () => false,
+        drafts: () => [],
+        copyAll: () => Promise.resolve(),
+        keep: () => {},
+        copyCurrent: () => {},
+        destroy: () => {},
+      },
+    }).startAnnotating()
+
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(starts).toEqual([undefined])
   })
 })

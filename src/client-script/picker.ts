@@ -10,6 +10,11 @@ export interface PickerOptions {
   onPick?: (target: AnnotationTarget, el: Element) => void
   /** Fires when pick mode ends without a selection. */
   onCancel?: () => void
+  /**
+   * Stay in pick mode after a confirmed pick. The on-page annotation flow keeps
+   * picking so the next click marks another element; the panel flow picks once.
+   */
+  keepActive?: boolean
   /** Test seam: resolve the element under a viewport point. */
   hitTest?: (x: number, y: number, deep: boolean) => Element | null
   /** Options passed through to `captureTarget`. */
@@ -94,7 +99,8 @@ export function createPicker(options: PickerOptions = {}): Picker {
     event.preventDefault()
     event.stopImmediatePropagation()
     const el = hitTest(event.clientX, event.clientY, altDown || event.altKey)
-    stop()
+    if (!options.keepActive)
+      stop()
     if (!el)
       return
     options.onPick?.(captureTarget(el, options.capture), el)
