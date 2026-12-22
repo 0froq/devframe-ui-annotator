@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Same-origin playground: one origin serves the fixture page, the page script
- * the dock imports, and the panel SPA it frames.
+ * the button loads, and the devframe (RPC, MCP).
  *
  *   node playgrounds/server.mjs            → http://localhost:4478/react/
  *   node playgrounds/server.mjs vue        → http://localhost:4478/vue/
@@ -38,7 +38,6 @@ async function main() {
 
   requireBuilt(resolve(injectDir, 'index.mjs'), 'pnpm build')
   requireBuilt(resolve(panelDir, 'index.html'), 'pnpm build')
-  // Only the fixture being served: building the other one is not this run's job.
   requireBuilt(resolve(HERE, `${fixture}/dist/index.html`), 'pnpm build:fixtures')
 
   const bindHost = '127.0.0.1'

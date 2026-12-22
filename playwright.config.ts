@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4478',
     ...devices['Desktop Chrome'],
+    permissions: ['clipboard-read', 'clipboard-write'],
   },
   webServer: [
     {

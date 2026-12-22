@@ -1,6 +1,8 @@
 import type { Plugin } from 'vite'
 import type { AnnotateDevframeOptions } from '../src/node/index.ts'
+import type { DevframeViewAction } from '@devframes/hub'
 import { viteDevframeHub } from '@devframes/vite/hub'
+import { defineDockEntry } from '@devframes/hub'
 import { createAnnotateDevframe } from '../src/node/index.ts'
 
 export interface AnnotatorViteOptions extends AnnotateDevframeOptions {
@@ -12,58 +14,34 @@ export interface AnnotatorViteOptions extends AnnotateDevframeOptions {
   auth?: boolean
 }
 
-const DOCK_ATTR = 'data-ui-annotator-dock'
-
-const DOCK_STYLE = `
-  .ui-annotator-dock { position: fixed; top: 0; right: 0; z-index: 2147483000;
-    width: 380px; max-width: 92vw; height: 100vh; border: 0;
-    border-left: 1px solid #8882; background: #fff;
-    box-shadow: -8px 0 30px rgb(0 0 0 / 10%); }
-  .ui-annotator-dock[hidden] { display: none; }
-  .ui-annotator-toggle { position: fixed; right: 14px; bottom: 14px; z-index: 2147483001;
-    font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; padding: 8px 12px;
-    border-radius: 999px; border: 1px solid #8882; background: #fff;
-    color: #262626; cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 12%); }
-  .ui-annotator-toggle:hover { background: #f6f6f6; }
-`
-
 /**
- * One plugin line and the annotator is a floating dock over your app:
- * `@devframes/vite/hub` serves the devframe (panel, RPC, MCP, page script), and
- * this adds the iframe that shows the panel on the app page itself.
- *
- * The iframe has to live in the app's own document — the in-page channel pairs a
- * panel with the page script through `postMessage`, which a separate hub tab
- * cannot do.
+ * One plugin line and the annotator runs over your app. `@devframes/vite/hub`
+ * serves the devframe (RPC, MCP, page script) and the dock button is the only
+ * switch. There is no second button, no panel and no iframe.
  */
-export function annotatorDevframe(options: AnnotatorViteOptions = {}): Plugin[] {
+export function annotatorDevframe(options: AnnotatorViteOptions = {}): Plugin {
   const devframe = createAnnotateDevframe(options)
-  const frameSrc = options.frameSrc ?? `/__devframes/${devframe.id}/`
-  const open = options.open ?? true
 
-  const dock: Plugin = {
-    name: 'ui-annotator:dock',
-    apply: 'serve',
-    transformIndexHtml(html) {
-      if (html.includes(DOCK_ATTR))
-        return html
-      const style = `<style ${DOCK_ATTR}-style>${DOCK_STYLE}</style>`
-      const iframe = `<iframe class="ui-annotator-dock" ${DOCK_ATTR} title="UI Annotator" src="${frameSrc}"${open ? '' : ' hidden'}></iframe>`
-      const toggle = '<button class="ui-annotator-toggle" type="button" data-ui-annotator-toggle>Annotate</button>'
-      const inline = `
-        <script ${DOCK_ATTR}-script>
-          (() => {
-            const frame = document.querySelector('[${DOCK_ATTR}]')
-            const button = document.querySelector('[data-ui-annotator-toggle]')
-            if (!frame || !button) return
-            button.addEventListener('click', () => {
-              frame.hidden = !frame.hidden
-            })
-          })()
-        </script>`
-      return html.replace('</body>', `${style}${iframe}${toggle}${inline}</body>`)
+  return viteDevframeHub({
+    devframes: [devframe],
+    quiet: true,
+    auth: options.auth ?? false,
+    // The devframe definition can only declare an iframe dock. Swap it for a
+    // toggle action once the hub has mounted it: the page script is already
+    // eager, and the button flips annotation mode on and off.
+    configure(ctx) {
+      ctx.docks.register(defineDockEntry<DevframeViewAction>({
+        id: devframe.id,
+        type: 'action',
+        toggle: true,
+        title: 'Annotate',
+        icon: 'ph:cursor-duotone',
+        action: {
+          importFrom: `/__devframes/${devframe.id}/__page-script/index.mjs`,
+          importName: 'startAnnotating',
+          eager: true,
+        },
+      }), true)
     },
-  }
-
-  return [viteDevframeHub({ devframes: [devframe], quiet: true, auth: options.auth ?? false }), dock]
+  })
 }

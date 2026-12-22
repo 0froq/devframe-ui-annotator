@@ -76,8 +76,10 @@ export function createAnnotateDevframe(options: AnnotateDevframeOptions = {}) {
     basePath: options.basePath ?? BASE_PATH,
     clientAssets,
     dock: {
-      // Ours is a page script, not a panel-only tool: it has to be live as soon
-      // as the app loads, so the dock does not gate it.
+      // The page script has to be live as soon as the app loads, so the dock
+      // does not gate it. The hub still registers this as an iframe dock; the
+      // setup below replaces that with a toggle action, since the definition's
+      // dock type cannot say `action`.
       category: '~builtin',
       clientScript: {
         importFrom: resolveClientScriptBundle(),
@@ -93,6 +95,43 @@ export function createAnnotateDevframe(options: AnnotateDevframeOptions = {}) {
         persistTo: options.persistTo,
         sinks: resolveSinks(options.config, options.sinks),
       })
+      // A host's own configure hook runs after every setup and can re-register
+      // the iframe dock. Replace it on the next turn, once that has settled.
+      const docks = ctx as {
+        frames?: { id: string, base: string }[]
+        docks?: {
+          register: (entry: {
+            id: string
+            type: 'action'
+            toggle: boolean
+            title: string
+            icon: string
+            category: string
+            defaultOrder: number
+            action: { importFrom: string, importName: string, eager: boolean }
+          }, force?: boolean) => void
+        }
+      }
+      setTimeout(() => {
+        docks.docks?.register({
+          id,
+          type: 'action',
+          toggle: true,
+          title: 'Annotate',
+          icon: 'ph:cursor-duotone',
+          category: '~builtin',
+          // Lower sorts earlier. The bar keeps the first few, so this has to
+          // beat the other docks or the click lands in the overflow.
+          defaultOrder: -100,
+          action: {
+            // The hub serves the built page script under this devframe's
+            // mount. A filesystem path never loads in the browser.
+            importFrom: `${(docks.frames?.find(frame => frame.id === id)?.base ?? (options.basePath ?? BASE_PATH)).replace(/\/?$/, '/')}__page-script/index.mjs`,
+            importName: 'startAnnotating',
+            eager: true,
+          },
+        }, true)
+      }, 0)
     },
   })
 }

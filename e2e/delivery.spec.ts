@@ -25,40 +25,37 @@ async function mcp(body: unknown): Promise<SseResult> {
   return JSON.parse(line.slice(6)) as SseResult
 }
 
-test('a pending wait is fulfilled the moment the user attaches a comment', async ({ page }) => {
+test('copying a note does not wake an agent waiting on the page', async ({ page }) => {
   await page.goto('/react/')
 
-  // The agent side: one blocking call, nothing else.
   const startedAt = Date.now()
   const waiting = mcp({
     jsonrpc: '2.0',
     id: 1,
     method: 'tools/call',
-    params: { name: 'ui-annotator_wait', arguments: { arg0: { timeoutSec: 30 } } },
+    params: { name: 'ui-annotator_wait', arguments: { arg0: { timeoutSec: 2 } } },
   })
 
-  const frame = page.frameLocator('iframe.dock')
-  await frame.getByRole('button', { name: 'Pick' }).click()
-  await expect(page.locator('[data-ui-annotator-status]')).toHaveText('Picking an element, press Escape to cancel')
+  await page.getByRole('button', { name: 'Annotate' }).click()
+  await expect(page.locator('[data-ui-annotator-status]')).toHaveText(/Annotating/)
 
   await page.locator('#cta').click()
-  await frame.getByPlaceholder('What should change?').fill('the agent should get this')
-  await frame.getByRole('button', { name: 'Attach' }).click()
+  const ui = page.locator('[data-ui-annotator-ui]')
+  await ui.locator('textarea').fill('the agent should not get this')
+  await ui.getByRole('button', { name: 'Copy', exact: true }).click()
+
+  const pasted = await page.evaluate(() => navigator.clipboard.readText())
+  expect(pasted).toContain('批注: the agent should not get this')
+  expect(pasted).toContain('路由: /react/')
 
   const answer = await waiting
   const elapsed = Date.now() - startedAt
-
-  expect(answer.error).toBeUndefined()
   const payload = JSON.parse(answer.result?.content?.[0]?.text ?? '{}') as {
-    annotations: { comment: string, status: string, route: string, url: string }[]
+    annotations: unknown[]
     timedOut: boolean
   }
-  expect(payload.timedOut).toBe(false)
-  expect(payload.annotations[0]?.comment).toBe('the agent should get this')
-  expect(payload.annotations[0]?.status).toBe('delivered')
-  // The annotation belongs to the app page, not to the panel's own iframe URL.
-  expect(payload.annotations[0]?.route).toBe('/react/')
-  expect(payload.annotations[0]?.url).toContain('/react/')
-  // The attach click is what woke it; anything near the 30s budget means it did not.
-  expect(elapsed).toBeLessThan(10_000)
+  expect(payload.timedOut).toBe(true)
+  expect(payload.annotations).toHaveLength(0)
+  // The wait ran out on its own. A copy that woke it would return at once.
+  expect(elapsed).toBeGreaterThan(1500)
 })
