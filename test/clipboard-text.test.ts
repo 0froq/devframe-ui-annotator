@@ -28,7 +28,6 @@ describe('copied annotation text', () => {
       'selector: [data-testid="save"]',
       '组件: SaveButton src/components/SaveButton.vue:12',
       '路由: /settings',
-      'outerHTML: <button data-testid="save">Save</button>',
     ].join('\n'))
   })
 
@@ -37,7 +36,8 @@ describe('copied annotation text', () => {
     delete note.target.component
     const text = formatDrafts([note], '/')
     expect(text).not.toContain('组件:')
-    expect(text).toContain('outerHTML: <button data-testid="save">Save</button>')
+    expect(text).not.toContain('outerHTML:')
+    expect(text).toContain('selector: [data-testid="save"]')
   })
 
   it('separates several notes with a line of dashes', () => {

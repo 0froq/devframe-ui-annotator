@@ -17,7 +17,7 @@ function formatDraft(draft: Draft, route: string): string {
   ]
   if (draft.target.component)
     lines.push(componentLine(draft.target.component))
-  lines.push(`路由: ${route}`, `outerHTML: ${draft.target.outerHTML}`)
+  lines.push(`路由: ${route}`)
   return lines.join('\n')
 }
 

@@ -66,7 +66,7 @@ This repo does not ship a Nuxt module. A Nuxt app uses the same page script. The
 4. Click a number to open the notes on that element. Click anywhere outside the list to close it.
 5. Copy every kept note with `__uiAnnotator.copyAll()`. The Annotate button also registers a **Copy all** command. Whether the host shows that command in its menu depends on the host.
 
-Copied notes are plain text. Several notes are separated by a line of `---`. Each note includes the comment, selector, component, route, and `outerHTML`. A dragged region also puts the first region image on the clipboard. The image is a repaint of the covered elements, not a screen capture.
+Copied notes are plain text. Several notes are separated by a line of `---`. Each note includes the comment, selector, component, and route. A dragged region also puts the first region image on the clipboard. The image is a repaint of the covered elements, not a screen capture.
 
 A drag keeps an element when more than half of it is inside the rectangle. Half exactly does not count. If nothing qualifies, the note uses the smallest element that contains the rectangle's centre. At most 8 elements are kept, and an ancestor is dropped when a descendant is already included.
 
