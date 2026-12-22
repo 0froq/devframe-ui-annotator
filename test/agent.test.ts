@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Annotation, AnnotationTarget } from '../src/shared/types.ts'
 import { DEFAULT_WAIT_SEC, MAX_WAIT_SEC } from '../src/shared/base-path.ts'
 import { createRuntime } from '../src/node/runtime.ts'
-import { clampTimeout, readWaitArgs, registerAgentSurface } from '../src/node/agent.ts'
+import { clampTimeout, readWaitArgs, registerAgentSurface, resolveWaitSession } from '../src/node/agent.ts'
 
 const target: AnnotationTarget = {
   selector: '#go',
@@ -144,6 +144,19 @@ describe('readWaitArgs', () => {
   it('accepts a bare object and nothing at all', () => {
     expect(readWaitArgs({ timeoutSec: 3 })).toEqual({ timeoutSec: 3 })
     expect(readWaitArgs(undefined)).toEqual({})
+  })
+})
+
+describe('resolveWaitSession', () => {
+  it('keeps an explicit session ahead of the process environment', () => {
+    expect(resolveWaitSession({ session: 'named' }, { PI_SESSION_ID: 'from-env' })).toBe('named')
+  })
+
+  it('reads the id the agent process already carries', () => {
+    expect(resolveWaitSession({}, { PI_SESSION_ID: 'pi-1' })).toBe('pi-1')
+    expect(resolveWaitSession({}, { CLAUDE_CODE_SESSION_ID: 'claude-1' })).toBe('claude-1')
+    expect(resolveWaitSession({}, { CODEX_THREAD_ID: 'codex-1' })).toBe('codex-1')
+    expect(resolveWaitSession({}, {})).toBeUndefined()
   })
 })
 

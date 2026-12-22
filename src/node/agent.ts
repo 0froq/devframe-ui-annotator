@@ -28,6 +28,17 @@ export function readWaitArgs(input?: WaitToolInput | WaitArgs): WaitArgs {
   return input as WaitArgs
 }
 
+/**
+ * The session a `wait` call belongs to. An explicit `session` argument wins, so
+ * an agent can still name one. Otherwise the id comes from the process that
+ * called, which is what the page's option lists.
+ */
+export function resolveWaitSession(args: WaitArgs, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (args.session)
+    return args.session
+  return env.PI_SESSION_ID || env.CLAUDE_CODE_SESSION_ID || env.CODEX_THREAD_ID || env.CODEX_SESSION_ID || undefined
+}
+
 /** Clamp a caller's budget into something every MCP client can live with. */
 export function clampTimeout(timeoutSec: number | undefined): number {
   const requested = timeoutSec ?? DEFAULT_WAIT_SEC
@@ -61,7 +72,7 @@ export function registerAgentSurface(agent: DevframeAgentHost, runtime: Annotate
       const args = readWaitArgs(input)
       const result = await runtime.queue.wait({
         timeoutSec: clampTimeout(args.timeoutSec),
-        session: args.session,
+        session: resolveWaitSession(args),
       })
       // A handed-over annotation is delivered by definition; the panel shows it.
       const annotations: Annotation[] = []

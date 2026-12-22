@@ -4,6 +4,7 @@ import { RPC_NAMESPACE } from '../shared/base-path.ts'
 import { createRuntime, type AnnotateRuntime } from './runtime.ts'
 import { registerAgentSurface } from './agent.ts'
 import { buildServerFunctions } from './rpc/index.ts'
+import { readOpenSessions } from './session-source.ts'
 import type { DeliverySink } from './sinks/types.ts'
 
 export interface AnnotateRuntimeOptions {
@@ -22,7 +23,11 @@ export async function setupAnnotate(
   ctx: DevframeNodeContext,
   options: AnnotateRuntimeOptions = {},
 ): Promise<AnnotateRuntime> {
-  const runtime = createRuntime({ persistTo: options.persistTo, sinks: options.sinks })
+  const runtime = createRuntime({
+    persistTo: options.persistTo,
+    sinks: options.sinks,
+    sessions: () => Promise.resolve(readOpenSessions(ctx.cwd)),
+  })
   await runtime.store.ready
 
   const ns = ctx.scope(RPC_NAMESPACE)

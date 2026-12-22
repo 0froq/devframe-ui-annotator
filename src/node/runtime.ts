@@ -1,6 +1,7 @@
 import type { Annotation, DeliveryResult } from '../shared/types.ts'
 import { createAnnotationStore, type AnnotationStore } from './store.ts'
 import { createWaitQueue, type WaitQueue } from './queue.ts'
+import type { OpenSession } from './sessions.ts'
 import type { DeliverySink } from './sinks/types.ts'
 
 export interface AnnotateRuntimeOptions {
@@ -8,12 +9,16 @@ export interface AnnotateRuntimeOptions {
   persistTo?: string
   /** Extra delivery targets beyond the wait queue. */
   sinks?: DeliverySink[]
+  /** Agent sessions open in this dev server's directory. Empty when unset. */
+  sessions?: () => Promise<OpenSession[]>
 }
 
 export interface AnnotateRuntime {
   store: AnnotationStore
   queue: WaitQueue
   sinks: DeliverySink[]
+  /** Agent sessions open in this dev server's directory. */
+  sessions: () => Promise<OpenSession[]>
   /** Store the annotation, wake a waiter, then run the extra sinks. */
   publish: (annotation: Annotation) => Promise<Annotation>
   /** Re-run the extra sinks for one annotation. */
@@ -30,6 +35,7 @@ export function createRuntime(options: AnnotateRuntimeOptions = {}): AnnotateRun
   const store = createAnnotationStore({ persistTo: options.persistTo })
   const queue = createWaitQueue()
   const sinks = options.sinks ?? []
+  const sessions = options.sessions ?? (() => Promise.resolve([]))
 
   async function runSinks(annotation: Annotation): Promise<DeliveryResult[]> {
     const results: DeliveryResult[] = []
@@ -71,6 +77,7 @@ export function createRuntime(options: AnnotateRuntimeOptions = {}): AnnotateRun
     store,
     queue,
     sinks,
+    sessions,
     publish,
     redeliver,
     close: () => queue.close(),
