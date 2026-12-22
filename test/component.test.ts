@@ -32,6 +32,33 @@ describe('Vue', () => {
     })
   })
 
+  it('drops the pnpm store prefix from a dependency path', () => {
+    const el = button()
+    const store = '/Users/oQ/code/0froq/nuxt-devtools/node_modules/.pnpm/nuxt-nightly@5.0.0/node_modules/nuxt-nightly/dist/app/components/nuxt-root.vue'
+    attach(el, '__vueParentComponent', {
+      type: { __name: 'nuxt-root', __file: store },
+      parent: null,
+    })
+
+    expect(resolveComponent(el)).toEqual({
+      name: 'nuxt-root',
+      file: 'nuxt-nightly/dist/app/components/nuxt-root.vue',
+    })
+  })
+
+  it('names a component from its file when the type has no name', () => {
+    const el = button()
+    attach(el, '__vueParentComponent', {
+      type: { __file: '/Users/oQ/code/0froq/nuxt-devtools/packages/devtools/playground/app.vue' },
+      parent: { type: { __name: 'nuxt-root', __file: '/x/node_modules/nuxt/dist/app/components/nuxt-root.vue' }, parent: null },
+    })
+
+    expect(resolveComponent(el)).toEqual({
+      name: 'app.vue',
+      file: 'devtools/playground/app.vue',
+    })
+  })
+
   it('walks up past an unnamed wrapper component', () => {
     const el = button()
     attach(el, '__vueParentComponent', {

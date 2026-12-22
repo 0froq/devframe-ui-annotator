@@ -28,12 +28,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+/**
+ * A path short enough to read. A dev server reports the file it compiled.
+ * For a dependency that is an absolute path through pnpm's virtual store, and
+ * the package name is the part worth showing. For the app itself it is an
+ * absolute path too, and the last few segments name the file.
+ */
+function sourcePath(file: string | undefined): string | undefined {
+  if (!file)
+    return undefined
+  const marker = '/node_modules/'
+  const at = file.lastIndexOf(marker)
+  if (at !== -1)
+    return file.slice(at + marker.length)
+  const parts = file.split('/')
+  return parts.length > 3 ? parts.slice(-3).join('/') : file
+}
+
 /** Name and source file a Vue component type exposes in a dev build. */
 function fromVueType(type: VueTypeShape | undefined): ComponentInfo | undefined {
-  const name = type?.__name ?? type?.name ?? type?.displayName
-  if (typeof name !== 'string' || name.length === 0)
+  const named = type?.__name ?? type?.name ?? type?.displayName
+  const file = typeof type?.__file === 'string' ? sourcePath(type.__file) : undefined
+  // A single-file component often carries only its path. The file name is the
+  // name a person recognises it by, so it stands in when the type is unnamed.
+  const fromFile = file?.split('/').pop()
+  const name = (typeof named === 'string' && named.length > 0) ? named : fromFile
+  if (!name)
     return undefined
-  const file = typeof type?.__file === 'string' ? type.__file : undefined
   return file ? { name, file } : { name }
 }
 
@@ -71,7 +92,7 @@ function resolveReact(el: Element): ComponentInfo | undefined {
       if (name) {
         // Only dev builds carry `_debugSource`; a production fiber has neither.
         const source = fiber._debugSource ?? fiber._debugOwner?._debugSource
-        const file = source?.fileName
+        const file = sourcePath(source?.fileName)
         const line = source?.lineNumber
         if (file && typeof line === 'number')
           return { name, file, line }
