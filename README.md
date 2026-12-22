@@ -1,37 +1,49 @@
 # devframe-ui-annotator
 
-A [devframe](https://devfra.me) that lets you click an element in your running app, write a comment, and hand it to a coding agent over MCP. No copy, no paste, no screenshot.
+A [devframe](https://devfra.me) for marking UI in a running app. Click an element, or drag a region, write a note, and copy it. The app does not see the click.
 
-```text
- user app page            dock panel            node side            agent
-┌──────────────┐  in-page ┌──────────┐   RPC   ┌──────────┐  MCP   ┌───────┐
-│ page script  │<────────>│ comment  │<───────>│ store    │<──────>│ wait  │
-│ pick+overlay │ channel  │ pin list │         │ queue    │ block  │ tool  │
-└──────────────┘          └──────────┘         └──────────┘        └───────┘
-```
+There is no npm release yet. Install from GitHub.
 
-## What it does
+## Install from GitHub
 
-- Hover an element in your app, click it, and it is pinned with a ring. The app never sees that click.
-- Write a comment. It is stored with the element's selector chain, tag, component name (Vue and React dev builds), and its box.
-- An agent holding the blocking tool `ui-annotator_wait` receives it immediately. No polling, no paste.
-
-## Install
+The package entry points at `dist/`. That directory is not committed. The `prepare` script builds it when the package is installed from git.
 
 ```sh
-pnpm add -D devframe-ui-annotator @devframes/agentic
+pnpm add -D github:0froq/devframe-ui-annotator devframe @devframes/vite
 ```
 
-`@devframes/agentic` is what serves the MCP endpoint; devframe keeps it optional. Without it the devframe still runs, but the agent tools are not reachable.
+`devframe` is a peer dependency, `^1.6.0`. `@devframes/vite` is the hub plugin used below.
 
-## Mount it as a devframe
+pnpm 10.26 and later do not run a git dependency's `prepare` script unless the consumer allows that build. A package name alone is not enough. In the app's `pnpm-workspace.yaml`:
 
-The package exports one `DevframeDefinition`. It declares a dock, its page
-script (`dock.clientScript`) and its panel assets, so any devframe host mounts it
-with no extra glue:
+```yaml
+allowBuilds:
+  'devframe-ui-annotator@git+https://github.com/0froq/devframe-ui-annotator.git': true
+```
+
+Then install again. If pnpm prints a different quoted key, use that key.
+
+Pin a commit once you need a fixed revision:
+
+```sh
+pnpm add -D github:0froq/devframe-ui-annotator#<commit>
+```
+
+npm runs `prepare` for a git dependency without that allow list:
+
+```sh
+npm install -D github:0froq/devframe-ui-annotator devframe @devframes/vite
+```
+
+These commands install whatever is on the repository's default branch. They fail while that branch is empty.
+
+## Mount it
+
+The package exports one devframe definition. It registers an Annotate button and loads the page script into the app page.
 
 ```ts
-// vite.config.ts — a plain Vite app, through the hub plugin
+// vite.config.ts
+import { defineConfig } from 'vite'
 import { viteDevframeHub } from '@devframes/vite/hub'
 import { createAnnotateDevframe } from 'devframe-ui-annotator'
 
@@ -42,80 +54,43 @@ export default defineConfig({
 })
 ```
 
-The hub serves the dock at `/__devframes/ui-annotator/` and imports the page
-script into your app's page. Vite DevTools' kit plugin
-(`createPluginFromDevframe(createAnnotateDevframe())`) mounts the same definition
-with the same result.
+Vite DevTools can mount the same definition with `createPluginFromDevframe`. The sandbox for that host is `sandbox/vite.devtools.config.ts`.
 
-See [TESTING.md](TESTING.md) for what that looks like today, including the one
-gap: a hub page and your app page are different documents, so the in-page channel
-only pairs them when both live in one document (the fixtures) or when the host
-owns both frames (Vite DevTools).
+This repo does not ship a Nuxt module. A Nuxt app uses the same page script. The playground wiring lives outside this package.
 
-## Use it standalone
+## Use it
+
+1. Start the app and press **Annotate**.
+2. Click an element, or drag a rectangle. A drag under 4px in both directions counts as a click.
+3. Write the note. **Keep** leaves it on the page with a number. **Copy**, or Cmd/Ctrl+Shift+Enter, copies that one note.
+4. Click a number to open the notes on that element. Click anywhere outside the list to close it.
+5. Copy every kept note with `__uiAnnotator.copyAll()`. The Annotate button also registers a **Copy all** command. Whether the host shows that command in its menu depends on the host.
+
+Copied notes are plain text. Several notes are separated by a line of `---`. Each note includes the comment, selector, component, route, and `outerHTML`. A dragged region also puts the first region image on the clipboard. The image is a repaint of the covered elements, not a screen capture.
+
+A drag keeps an element when more than half of it is inside the rectangle. Half exactly does not count. If nothing qualifies, the note uses the smallest element that contains the rectangle's centre. At most 8 elements are kept, and an ancestor is dropped when a descendant is already included.
+
+Notes stay on the page after Annotate is turned off. A reload clears them. Copying does not send the note to an agent.
+
+## Standalone
 
 ```sh
 npx devframe-ui-annotator
 ```
 
-## Connect an agent
+The CLI serves the same devframe. The page flow above is still copy-only.
 
-Any MCP client works. The blocking tool is the whole point, so the agent has to call it first.
+## Agent tools
 
-Point the client at the devframe's own MCP endpoint — `<base>__mcp`, e.g.
-`http://localhost:4478/__ui-annotator/__mcp` — and paste this:
-
-```text
-Call the MCP tool `ui-annotator_wait` with args {"arg0": {"timeoutSec": 240}} and
-keep calling it whenever it returns timedOut: true. Each result is an annotation
-the user pinned in the running app: `comment` is what they want changed, and
-`target` carries the selector chain, tag, component name and captured outerHTML.
-```
-
-If your client only speaks stdio, run `npx devframe connect --port <port>` as the
-MCP server instead. It exposes two meta-tools, so the prompt has to go through
-them:
-
-```text
-Call `devframe_connect_list-instances`, then for that instance call
-`devframe_connect_call-tool` with tool "ui-annotator_wait" and args
-{"arg0": {"timeoutSec": 240}}. Keep calling it while timedOut is true.
-```
-
-See [TESTING.md](TESTING.md) for a walkthrough with the bundled fixtures.
-
-## What the agent gets
-
-```json
-{
-  "id": "ann_1a2b3c4d",
-  "comment": "this button jumps on hover",
-  "status": "delivered",
-  "target": {
-    "selector": "[data-testid=\"submit\"]",
-    "selectorChain": ["[data-testid=\"submit\"]", "#form > button:nth-of-type(2)"],
-    "tagName": "button",
-    "description": "button.primary",
-    "boundingBox": { "x": 420, "y": 318, "width": 96, "height": 32 },
-    "outerHTML": "<button data-testid=\"submit\" class=\"primary\">Save</button>",
-    "component": { "name": "SubmitButton", "file": "src/components/SubmitButton.vue" }
-  },
-  "route": "/checkout",
-  "url": "http://localhost:5173/checkout"
-}
-```
-
-Boxes and markup are snapshots taken at pick time. Read the source for anything live.
-
-## Tools and resource
+The node side still exposes the older annotation store. The page does not write to it.
 
 | Surface | Name | Behavior |
 | --- | --- | --- |
-| Tool | `ui-annotator_list` | Every annotation, never blocks |
-| Tool | `ui-annotator_wait` | Holds the call until an annotation arrives, or `timeoutSec` (capped at 240s) with `timedOut: true` |
-| Resource | `devframe://resource/annotations` | The whole table as JSON |
+| Tool | `ui-annotator_list` | Every stored annotation, never blocks |
+| Tool | `ui-annotator_wait` | Holds the call until a stored annotation arrives, or `timeoutSec` (capped at 240s) with `timedOut: true` |
+| Resource | `devframe://resource/annotations` | The stored table as JSON |
 
-A second call returns immediately when an annotation is already waiting, so an agent can loop it without stalling.
+`@devframes/agentic` is what serves the MCP endpoint. Without it the page annotator still runs, and the agent tools are not reachable.
 
 ## Options
 
@@ -135,27 +110,22 @@ createAnnotateDevframe({
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `basePath` | `/__ui-annotator/` | Where the panel is mounted |
-| `persistTo` | unset | JSON file; in memory when omitted |
+| `basePath` | `/__ui-annotator/` | Where the devframe is mounted |
+| `persistTo` | unset | JSON file for the stored annotations. In memory when omitted |
 | `maxHtmlChars` | `4000` | Cap on the captured `outerHTML` |
-| `sinks` | `[]` | Extra delivery targets |
-| `config.http` | unset | POST the annotation JSON |
-| `config.file` | unset | Append one JSON line per annotation |
-| `config.command` | unset | Spawn a process, annotation JSON on stdin |
+| `sinks` | `[]` | Extra delivery targets for stored annotations |
+| `config.http` | unset | POST the stored annotation JSON |
+| `config.file` | unset | Append one JSON line per stored annotation |
+| `config.command` | unset | Spawn a process, stored annotation JSON on stdin |
 
-### Delivery sinks
-
-All sinks run after the annotation is stored and after the waiting agent has it, so a sink can never cost you a comment. A failing sink is recorded on the annotation (`delivery[].error`) and badged in the panel.
-
-`config.command` is **arbitrary code execution**. It only exists when you write it into the config yourself. Never enable it from a discovered or shared config file.
+`config.command` is arbitrary code execution. It only exists when you write it into the config yourself. Never enable it from a discovered or shared config file.
 
 ## Limits
 
-- Cross-origin iframes are out of scope. Same-document only.
-- No screenshots: the agent gets DOM context, not pixels.
-- MCP cannot push. If the agent never calls `ui-annotator_wait`, nothing arrives. That is the one thing this design cannot fix.
-- A pin inside a shadow root your app owns is not observed; the element's removal is not detected.
-- Selectors can drift after a re-render. The chain has fallbacks and the panel marks what it cannot find, but a selector that matches a different element will silently pin the wrong node.
+- Cross-origin iframes are out of scope.
+- A note inside a shadow root the app owns is not observed.
+- Selectors can drift after a re-render. A selector that matches a different element will mark the wrong node.
+- The region image can fail in a browser that refuses to rasterize the repaint. The text note is still copied.
 - Devframe is a dev tool. Do not mount this in production.
 
 ## License
